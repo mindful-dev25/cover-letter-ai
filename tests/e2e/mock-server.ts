@@ -30,6 +30,10 @@ let requests: RecordedRequest[] = [];
 const BODY =
   "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role.";
 
+/** The body for a revision request (one with feedback), so tests can tell them apart. */
+const REVISED_BODY =
+  "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role.";
+
 /** A plausible answer: the subject only for emails, and a contact if the job names one. */
 function defaultOutput(request: { system?: string; messages?: Array<{ content: string }> }) {
   const isEmail = (request.system ?? "").includes("job application email");
@@ -37,7 +41,7 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
   const contact = /Hiring manager:\s*([A-Z][a-z]+ [A-Z][a-z]+)/.exec(prompt)?.[1] ?? "";
   return {
     subject: isEmail ? "Application for Senior Frontend Engineer – Acme" : "",
-    body: BODY,
+    body: prompt.includes("<feedback>") ? REVISED_BODY : BODY,
     company: "Acme",
     role: "Senior Frontend Engineer",
     contact_name: contact,

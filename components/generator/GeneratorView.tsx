@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -29,7 +29,7 @@ import {
 import type { Resume } from "@/lib/schemas/resume";
 import { formatNextAvailable, LimitBadge } from "./LimitBadge";
 import { NativeSelect } from "./NativeSelect";
-import { ResultPanel, type VersionView } from "./ResultPanel";
+import { ResultPanel, type Flush, type VersionView } from "./ResultPanel";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GeneratorSettings } from "./settings";
 import { useHumanize } from "./useHumanize";
 
@@ -54,10 +54,20 @@ export function GeneratorView() {
     setView("humanized");
   });
 
+  const flushEditor = useRef<Flush | null>(null);
+
   function retryHumanize() {
     if (!draft) return;
     const { original } = humanizePair(draft);
     if (original) void humanize.start(draft.id, original.id);
+  }
+
+  /** A revision or restore made a new current version: show it, and humanize it if asked. */
+  function versionCreated(updated: Draft, options: { humanize: boolean }) {
+    setDraft(updated);
+    setView("humanized");
+    if (options.humanize) void humanize.start(updated.id, updated.currentVersionId);
+    else humanize.cancel();
   }
 
   useEffect(() => {
@@ -103,8 +113,10 @@ export function GeneratorView() {
     if (!parsed.success) return setErrors(toFieldErrors(parsed.error));
     setErrors({});
     setError(null);
-    humanize.cancel();
     setBusy(true);
+    // Keep any unsaved edit of the current draft before it is replaced.
+    await flushEditor.current?.();
+    humanize.cancel();
     const result = await postJson<{ draft: Draft; usage: UsageStatus }>(
       "/api/generate",
       parsed.data,
@@ -345,7 +357,11 @@ export function GeneratorView() {
         humanize={humanize.state}
         view={view}
         onViewChange={setView}
+        onHumanize={(versionId) => draft && void humanize.start(draft.id, versionId)}
         onRetryHumanize={retryHumanize}
+        onDraftSaved={setDraft}
+        onVersionCreated={versionCreated}
+        flushRef={flushEditor}
       />
     </div>
   );

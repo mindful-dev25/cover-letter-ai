@@ -97,12 +97,36 @@ describe("POST /api/humanize", () => {
   });
 
   it("skips a body under 50 characters without calling Undetectable (FR-24)", async () => {
-    const short = { ...generated, id: crypto.randomUUID(), body: "Too short. Really." };
+    const short = {
+      ...generated,
+      id: crypto.randomUUID(),
+      body: "Too short. Really.",
+      fullText: generated.fullText.replace(BODY, "Too short. Really."),
+    };
     await createDraftRepo().save({ ...draft, versions: [...draft.versions, short] });
     const response = await post({ draftId: draft.id, versionId: short.id });
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ error: "too_short" });
     expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("humanizes the body of a hand-edited letter, and refuses when it can't be found", async () => {
+    const edited = {
+      ...generated,
+      id: crypto.randomUUID(),
+      kind: "edited" as const,
+      fullText: `Hello there,\n\n${BODY} Extra sentence I added.\n\nYou can see my work at https://alex.example.com.\n\nBest,\nAlex`,
+    };
+    const broken = { ...edited, id: crypto.randomUUID(), fullText: BODY };
+    await createDraftRepo().save({ ...draft, versions: [...draft.versions, edited, broken] });
+    expect((await post({ draftId: draft.id, versionId: edited.id })).status).toBe(202);
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ content: `${BODY} Extra sentence I added.` }),
+    );
+    const refused = await post({ draftId: draft.id, versionId: broken.id });
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ error: "no_body" });
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("refuses to humanize a humanized version", async () => {

@@ -34,9 +34,17 @@ export type GenerateInput = {
 
 export type GeneratedLetter = ReturnType<typeof normalizeOutput>;
 
+/** What every letter request needs: the model, the output type and the user message. */
+export type LetterRequest = {
+  model: ClaudeModel;
+  outputType: OutputType;
+  /** The user message; `problems` lists what was wrong with a first attempt. */
+  buildMessage: (problems?: string[]) => string;
+};
+
 /** One Claude request. Returns the parsed JSON, or throws a ClaudeError. */
 async function requestLetter(
-  input: GenerateInput,
+  input: LetterRequest,
   problems: string[] | undefined,
   timeoutMs: number,
 ): Promise<ClaudeLetter> {
@@ -46,7 +54,7 @@ async function requestLetter(
       model: input.model,
       max_tokens: CLAUDE_SETTINGS.maxTokens,
       system: buildSystemPrompt(input.outputType),
-      messages: [{ role: "user", content: buildGenerateMessage({ ...input, problems }) }],
+      messages: [{ role: "user", content: input.buildMessage(problems) }],
       output_config: {
         effort: CLAUDE_SETTINGS.effort,
         format: { type: "json_schema", schema: LETTER_OUTPUT_JSON_SCHEMA },
@@ -86,13 +94,10 @@ async function requestLetter(
 }
 
 /**
- * Writes the body (and subject for emails) and extracts company, role and contact (FR-15 – FR-20).
- * If the answer breaks the format rules, asks once more with the problems listed.
+ * Asks Claude for a body (and subject for emails) and checks it against the format rules
+ * (FR-15 – FR-20). If the answer breaks them, asks once more with the problems listed.
  */
-export async function generateLetter(
-  input: GenerateInput,
-  now = Date.now,
-): Promise<GeneratedLetter> {
+export async function writeLetter(input: LetterRequest, now = Date.now): Promise<GeneratedLetter> {
   const deadline = now() + CLAUDE_SETTINGS.totalBudgetMs;
   try {
     let output = await requestLetter(input, undefined, deadline - now());
@@ -111,4 +116,16 @@ export async function generateLetter(
   } catch (error) {
     throw toClaudeError(error);
   }
+}
+
+/** A new draft: body, subject, and company, role and contact from the job description. */
+export function generateLetter(input: GenerateInput, now = Date.now): Promise<GeneratedLetter> {
+  return writeLetter(
+    {
+      model: input.model,
+      outputType: input.outputType,
+      buildMessage: (problems) => buildGenerateMessage({ ...input, problems }),
+    },
+    now,
+  );
 }

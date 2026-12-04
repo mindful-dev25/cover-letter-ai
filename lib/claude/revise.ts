@@ -1,0 +1,30 @@
+import type { ClaudeModel, OutputType } from "@/lib/schemas/draft";
+import { writeLetter, type GeneratedLetter } from "./generate";
+import { buildReviseMessage } from "./prompts";
+
+export type ReviseInput = {
+  model: ClaudeModel;
+  outputType: OutputType;
+  /** Null when the resume was deleted after the draft was written. */
+  resumeText: string | null;
+  jobDescription: string;
+  /** The letter as it is now, including manual edits (FR-29). */
+  currentSubject: string | null;
+  currentText: string;
+  feedback: string;
+};
+
+/**
+ * A feedback revision (FR-28 – FR-31): Claude rewrites the body (and subject for emails) of the
+ * current text, under the same rules and checks as a new draft.
+ */
+export function reviseLetter(input: ReviseInput, now = Date.now): Promise<GeneratedLetter> {
+  return writeLetter(
+    {
+      model: input.model,
+      outputType: input.outputType,
+      buildMessage: (problems) => buildReviseMessage({ ...input, problems }),
+    },
+    now,
+  );
+}

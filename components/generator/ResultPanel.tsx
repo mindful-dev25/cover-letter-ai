@@ -1,39 +1,207 @@
+"use client";
+
+import { useEffect, useState, type RefObject } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { humanizePair } from "@/lib/letter/versions";
-import { CLAUDE_MODELS, currentVersion, OUTPUT_TYPE_LABELS, type Draft } from "@/lib/schemas/draft";
+import { postJson } from "@/lib/http/client";
+import { splitLetter } from "@/lib/letter/split";
+import { humanizePair, shownVersion } from "@/lib/letter/versions";
+import { CLAUDE_MODELS, OUTPUT_TYPE_LABELS, type Draft } from "@/lib/schemas/draft";
 import { cn } from "@/lib/utils";
+import { FeedbackBox } from "./FeedbackBox";
+import { LetterEditor } from "./LetterEditor";
 import type { HumanizeState } from "./useHumanize";
+import { useDraftEditor } from "./useDraftEditor";
+import { VersionHistory } from "./VersionHistory";
 
 const modelLabel = (id: string) => CLAUDE_MODELS.find((m) => m.id === id)?.label ?? id;
 
 export type VersionView = "humanized" | "original";
+export type Flush = () => Promise<string | null>;
 
 type Props = {
   draft: Draft | null;
+  /** A new draft is being generated. */
   busy: boolean;
   humanize: HumanizeState;
   view: VersionView;
   onViewChange: (view: VersionView) => void;
+  onHumanize: (versionId: string) => void;
   onRetryHumanize: () => void;
+  /** A manual edit was saved; the editor keeps its text. */
+  onDraftSaved: (draft: Draft) => void;
+  /** A revision or restore made a new current version. */
+  onVersionCreated: (draft: Draft, options: { humanize: boolean }) => void;
+  /** Filled with the editor's flush, so generating a new draft saves pending edits first. */
+  flushRef: RefObject<Flush | null>;
 };
 
-/** The draft, with the *Claude original* / *Humanized* switch (FR-26) and humanizer status. */
-export function ResultPanel({ draft, busy, humanize, view, onViewChange, onRetryHumanize }: Props) {
-  const pair = draft ? humanizePair(draft) : null;
-  const canSwitch = Boolean(pair?.original && pair.humanized);
-  const shown =
-    draft && pair
-      ? ((view === "humanized" ? pair.humanized : pair.original) ??
-        pair.original ??
-        currentVersion(draft))
-      : null;
-  const title = draft ? [draft.role, draft.company].filter(Boolean).join(" at ") : "";
+/**
+ * The draft: version switch (FR-26), editor (FR-32, FR-33), feedback revisions (FR-28 – FR-31)
+ * and version history (FR-34). Revising, humanizing and restoring start from the version shown.
+ */
+export function ResultPanel(props: Props) {
+  const { draft, busy, humanize, view, onViewChange, flushRef } = props;
+  const [revising, setRevising] = useState(false);
+  const [reviseError, setReviseError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
+  const pair = draft ? humanizePair(draft) : null;
+  const shown = draft ? shownVersion(draft, view) : null;
+  const working = busy || revising || restoring || humanize.status === "running";
+  const editor = useDraftEditor({
+    draft,
+    shown,
+    enabled: !working,
+    onSaved: props.onDraftSaved,
+  });
+
+  useEffect(() => {
+    flushRef.current = editor.flush;
+  }, [flushRef, editor.flush]);
+
+  if (!draft || !shown || !pair) {
+    return (
+      <ResultCard draft={null}>
+        <p role={busy ? "status" : undefined} className="text-sm text-muted-foreground">
+          {busy
+            ? "Writing your draft… this usually takes under 15 seconds."
+            : "Your draft will appear here after you generate it."}
+        </p>
+      </ResultCard>
+    );
+  }
+
+  async function switchView(next: VersionView) {
+    if (await editor.flush()) onViewChange(next);
+  }
+
+  async function revise(feedback: string): Promise<boolean> {
+    if (!draft) return false;
+    setReviseError(null);
+    setRevising(true);
+    const versionId = await editor.flush();
+    if (!versionId) {
+      setRevising(false);
+      setReviseError("Your edit couldn't be saved, so it can't be revised yet. Try again.");
+      return false;
+    }
+    const result = await postJson<{ draft: Draft }>(`/api/drafts/${draft.id}/revise`, {
+      versionId,
+      feedback,
+    });
+    setRevising(false);
+    if (!result.ok) {
+      setReviseError(result.message);
+      return false;
+    }
+    // Humanize the revised body again when the draft's humanizer is on (FR-30).
+    props.onVersionCreated(result.data.draft, { humanize: result.data.draft.humanize.enabled });
+    return true;
+  }
+
+  async function restore(versionId: string): Promise<boolean> {
+    if (!draft || !(await editor.flush())) return false;
+    setRestoring(true);
+    const result = await postJson<{ draft: Draft }>(`/api/drafts/${draft.id}/versions`, {
+      kind: "restored",
+      versionId,
+    });
+    setRestoring(false);
+    if (!result.ok) {
+      toast.error(result.message);
+      return false;
+    }
+    props.onVersionCreated(result.data.draft, { humanize: false });
+    toast.success("Version restored. It's now the current version.");
+    return true;
+  }
+
+  async function humanizeShown() {
+    const versionId = await editor.flush();
+    if (versionId) props.onHumanize(versionId);
+  }
+
+  const canSwitch = Boolean(pair.original && pair.humanized);
+  const offerHumanize = shown.kind !== "humanized" && !pair.humanized && humanize.status === "idle";
+  const bodyFound = splitLetter(editor.values.text) !== null;
+
+  return (
+    <ResultCard draft={draft}>
+      {busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Writing your draft… this usually takes under 15 seconds.
+        </p>
+      )}
+      {canSwitch && (
+        <div
+          role="group"
+          aria-label="Version shown"
+          className="inline-flex w-fit rounded-lg border p-0.5"
+        >
+          {(["original", "humanized"] as const).map((option) => {
+            const pressed = shown === pair[option];
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={pressed}
+                disabled={working}
+                onClick={() => void switchView(option)}
+                className={cn(
+                  "rounded-md px-3 py-1 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60",
+                  pressed
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {option === "original" ? "Claude original" : "Humanized"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <HumanizeNotice state={humanize} onRetry={props.onRetryHumanize} />
+      <LetterEditor
+        outputType={draft.outputType}
+        editor={editor}
+        readOnly={working}
+        actions={
+          offerHumanize && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={working || !bodyFound}
+              aria-describedby={bodyFound ? undefined : "humanize-unavailable"}
+              onClick={() => void humanizeShown()}
+            >
+              Humanize
+            </Button>
+          )
+        }
+      />
+      {offerHumanize && !bodyFound && (
+        <p id="humanize-unavailable" className="text-xs text-muted-foreground">
+          Humanizing needs the greeting at the top and the “You can see my work at” line after the
+          body, so the app can find the body. Put them back to humanize this version.
+        </p>
+      )}
+      <FeedbackBox
+        busy={revising}
+        disabled={busy || restoring || humanize.status === "running"}
+        error={reviseError}
+        onRevise={revise}
+      />
+      <VersionHistory draft={draft} disabled={working} onRestore={restore} />
+    </ResultCard>
+  );
+}
+
+function ResultCard({ draft, children }: { draft: Draft | null; children: React.ReactNode }) {
+  const title = draft ? [draft.role, draft.company].filter(Boolean).join(" at ") : "";
   return (
     <Card role="region" aria-labelledby="result-heading" className="min-w-0">
       <CardHeader>
@@ -48,63 +216,7 @@ export function ResultPanel({ draft, busy, humanize, view, onViewChange, onRetry
           </CardDescription>
         )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {busy && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Writing your draft… this usually takes under 15 seconds.
-          </p>
-        )}
-        {!busy && !draft && (
-          <p className="text-sm text-muted-foreground">
-            Your draft will appear here after you generate it.
-          </p>
-        )}
-        {draft && shown && (
-          <>
-            {canSwitch && (
-              <div
-                role="group"
-                aria-label="Version shown"
-                className="inline-flex w-fit rounded-lg border p-0.5"
-              >
-                {(["original", "humanized"] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={shown === pair?.[option]}
-                    onClick={() => onViewChange(option)}
-                    className={cn(
-                      "rounded-md px-3 py-1 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                      shown === pair?.[option]
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {option === "original" ? "Claude original" : "Humanized"}
-                  </button>
-                ))}
-              </div>
-            )}
-            <HumanizeNotice state={humanize} onRetry={onRetryHumanize} />
-            {draft.outputType === "email" && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="result-subject">Subject</Label>
-                <Input id="result-subject" value={shown.subject ?? ""} readOnly />
-              </div>
-            )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="result-text">Letter</Label>
-              <Textarea
-                id="result-text"
-                value={shown.fullText}
-                readOnly
-                rows={14}
-                className="font-sans leading-relaxed"
-              />
-            </div>
-          </>
-        )}
-      </CardContent>
+      <CardContent className="flex flex-col gap-5">{children}</CardContent>
     </Card>
   );
 }

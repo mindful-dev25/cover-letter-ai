@@ -77,7 +77,10 @@ export const DraftVersionSchema = z.object({
   fullText: z.string(),
   feedback: nullableText,
   undetectableDocumentId: nullableText,
-  /** For `humanized`: the version whose body was humanized. Added in Phase 4. */
+  /**
+   * The version this one was made from: humanized, revised or edited from, or restored from.
+   * Null for `generated` and for records saved before Phase 4.
+   */
   sourceVersionId: z.uuid().nullable().default(null),
   createdAt: isoDate,
 });
@@ -129,6 +132,51 @@ export type HumanizeRequest = z.infer<typeof HumanizeRequestSchema>;
 
 /** `GET /api/humanize/:docId` answers (FR-23). */
 export type HumanizeStatus = { status: "pending" } | { status: "done"; draft: Draft };
+
+export const FEEDBACK_MAX_CHARS = 2_000;
+export const LETTER_MAX_CHARS = 10_000;
+export const SUBJECT_MAX_CHARS = 200;
+
+/** Body of `POST /api/drafts/:id/revise` (FR-28, FR-29): revise the version that is shown. */
+export const ReviseRequestSchema = z.strictObject({
+  versionId: z.uuid(),
+  feedback: z
+    .string()
+    .trim()
+    .min(1, "Write what you'd like changed.")
+    .max(
+      FEEDBACK_MAX_CHARS,
+      `Keep the feedback under ${FEEDBACK_MAX_CHARS.toLocaleString("en-US")} characters.`,
+    ),
+});
+export type ReviseRequest = z.infer<typeof ReviseRequestSchema>;
+
+/**
+ * Body of `POST /api/drafts/:id/versions`: a manual edit (FR-32, FR-33) or a restore (FR-34).
+ * `replaceVersionId` is the edit this editing session already saved, for the autosave rule.
+ */
+export const EditVersionRequestSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("edited"),
+    baseVersionId: z.uuid(),
+    replaceVersionId: z.uuid().nullable().optional(),
+    subject: z
+      .string()
+      .trim()
+      .max(SUBJECT_MAX_CHARS, `Keep the subject under ${SUBJECT_MAX_CHARS} characters.`)
+      .nullable(),
+    fullText: z
+      .string()
+      .trim()
+      .min(1, "The letter can't be empty.")
+      .max(
+        LETTER_MAX_CHARS,
+        `The letter is too long (over ${LETTER_MAX_CHARS.toLocaleString("en-US")} characters).`,
+      ),
+  }),
+  z.strictObject({ kind: z.literal("restored"), versionId: z.uuid() }),
+]);
+export type EditVersionRequest = z.infer<typeof EditVersionRequestSchema>;
 
 /** `GET /api/usage` and the `usage` part of a generate response (FR-46). */
 export type UsageStatus = {

@@ -1,6 +1,7 @@
 import { jsonError } from "@/lib/http/errors";
 import { parseJsonBody, requireAuth } from "@/lib/http/route";
 import { createDraftRepo } from "@/lib/repos/drafts";
+import { splitLetter } from "@/lib/letter/split";
 import { HumanizeRequestSchema } from "@/lib/schemas/draft";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { buildSubmitRequest, MIN_HUMANIZE_CHARS } from "@/lib/undetectable/options";
@@ -26,7 +27,16 @@ export async function POST(request: Request) {
   if (version.kind === "humanized") {
     return jsonError(409, "already_humanized", "This version is already humanized.");
   }
-  if (version.body.trim().length < MIN_HUMANIZE_CHARS) {
+  // The body as it is in the letter now, which may have been edited by hand.
+  const body = splitLetter(version.fullText)?.body;
+  if (!body) {
+    return jsonError(
+      422,
+      "no_body",
+      "Can't humanize this version: the greeting or the “You can see my work at” line was changed, so the body can't be found.",
+    );
+  }
+  if (body.length < MIN_HUMANIZE_CHARS) {
     return jsonError(
       422,
       "too_short",
@@ -36,7 +46,7 @@ export async function POST(request: Request) {
 
   try {
     const { id } = await getUndetectableClient().submit(
-      buildSubmitRequest(version.body.trim(), draft.outputType, draft.humanize),
+      buildSubmitRequest(body, draft.outputType, draft.humanize),
     );
     return Response.json({ docId: id }, { status: 202 });
   } catch (error) {

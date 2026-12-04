@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { buildHumanizedVersion, humanizePair, withNewVersion } from "@/lib/letter/versions";
+import {
+  buildEditedVersion,
+  buildHumanizedVersion,
+  buildRestoredVersion,
+  buildRevisedVersion,
+  canUpdateInPlace,
+  humanizePair,
+  shownVersion,
+  withNewVersion,
+  withUpdatedNewestVersion,
+} from "@/lib/letter/versions";
 import { DEFAULT_HUMANIZE, type Draft, type DraftVersion } from "@/lib/schemas/draft";
 
 const createdAt = "2026-12-04T10:00:00.000Z";
@@ -8,7 +18,8 @@ const generated: DraftVersion = {
   kind: "generated",
   subject: "Application for Frontend Engineer – Acme",
   body: "Claude body one. Claude body two.",
-  fullText: "Hi Jane,\n\nClaude body one. Claude body two.\n\n…",
+  fullText:
+    "Hi Jane,\n\nClaude body one. Claude body two.\n\nYou can see my work at https://alex.example.com.\n\nThank you,\nAlex Example",
   feedback: null,
   undetectableDocumentId: null,
   sourceVersionId: null,
@@ -68,5 +79,88 @@ describe("humanizePair (FR-26)", () => {
       original: generated,
       humanized,
     });
+  });
+});
+
+describe("revised, edited and restored versions", () => {
+  it("assembles a revision around the new body and keeps the feedback (FR-29, FR-31)", () => {
+    const revised = buildRevisedVersion(
+      draft,
+      generated,
+      { subject: "New subject", body: "Revised one. Revised two." },
+      "less formal",
+    );
+    expect(revised).toMatchObject({
+      kind: "revised",
+      subject: "New subject",
+      feedback: "less formal",
+      sourceVersionId: generated.id,
+    });
+    expect(revised.fullText).toContain("Hi Jane,\n\nRevised one. Revised two.\n\nYou can see");
+  });
+
+  it("keeps a manual edit as typed and finds its body (FR-32)", () => {
+    const fullText = generated.fullText.replace("Thank you,", "Best,");
+    const edited = buildEditedVersion(draft, generated, { subject: "Edited", fullText });
+    expect(edited).toMatchObject({
+      kind: "edited",
+      subject: "Edited",
+      fullText,
+      body: generated.body,
+      sourceVersionId: generated.id,
+    });
+    const coverLetter = { ...draft, outputType: "cover_letter" as const };
+    expect(
+      buildEditedVersion(coverLetter, generated, { subject: "x", fullText }).subject,
+    ).toBeNull();
+    expect(
+      buildEditedVersion(draft, generated, { subject: "x", fullText: "Just text." }).body,
+    ).toBe("");
+  });
+
+  it("restores a copy with a new id (FR-34)", () => {
+    const restored = buildRestoredVersion(generated);
+    expect(restored).toMatchObject({
+      kind: "restored",
+      fullText: generated.fullText,
+      subject: generated.subject,
+      sourceVersionId: generated.id,
+    });
+    expect(restored.id).not.toBe(generated.id);
+  });
+});
+
+describe("canUpdateInPlace (autosave rule, plan.md §2.8)", () => {
+  const edited = buildEditedVersion(draft, generated, {
+    subject: "s",
+    fullText: generated.fullText,
+  });
+  const withEdit = withNewVersion(draft, edited);
+
+  it("updates the session's edit while it is the newest and current version", () => {
+    expect(canUpdateInPlace(withEdit, edited.id)).toBe(true);
+    const updated = withUpdatedNewestVersion(withEdit, { ...edited, fullText: "changed" });
+    expect(updated.versions).toHaveLength(2);
+    expect(updated.versions[1]?.fullText).toBe("changed");
+  });
+
+  it("starts a new version otherwise", () => {
+    expect(canUpdateInPlace(withEdit, null)).toBe(false);
+    expect(canUpdateInPlace(withEdit, generated.id)).toBe(false);
+    const revised = buildRevisedVersion(draft, edited, { subject: "s", body: "a. b." }, "f");
+    expect(canUpdateInPlace(withNewVersion(withEdit, revised), edited.id)).toBe(false);
+    expect(canUpdateInPlace({ ...withEdit, currentVersionId: generated.id }, edited.id)).toBe(
+      false,
+    );
+  });
+});
+
+describe("shownVersion", () => {
+  it("shows the chosen side of the switch, or whichever exists", () => {
+    expect(shownVersion(draft, "humanized")).toBe(generated);
+    const humanized = buildHumanizedVersion(draft, generated, "Human one. Human two.", "doc-1");
+    const updated = withNewVersion(draft, humanized);
+    expect(shownVersion(updated, "humanized")).toBe(humanized);
+    expect(shownVersion(updated, "original")).toBe(generated);
   });
 });
