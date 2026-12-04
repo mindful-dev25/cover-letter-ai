@@ -30,6 +30,7 @@ function makeDraft(createdAt: string, overrides: Partial<Draft> = {}): Draft {
         fullText: "Hi Hiring Team,\n\nOne. Two.",
         feedback: null,
         undetectableDocumentId: null,
+        sourceVersionId: null,
         createdAt,
       },
     ],

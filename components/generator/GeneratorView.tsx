@@ -9,6 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, postJson } from "@/lib/http/client";
+import { humanizePair } from "@/lib/letter/versions";
 import { fieldErrors as toFieldErrors } from "@/lib/schemas/fieldErrors";
 import {
   CLAUDE_MODELS,
@@ -28,8 +29,9 @@ import {
 import type { Resume } from "@/lib/schemas/resume";
 import { formatNextAvailable, LimitBadge } from "./LimitBadge";
 import { NativeSelect } from "./NativeSelect";
-import { ResultPanel } from "./ResultPanel";
+import { ResultPanel, type VersionView } from "./ResultPanel";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GeneratorSettings } from "./settings";
+import { useHumanize } from "./useHumanize";
 
 type GenerateError = { message: string; retryable: boolean };
 
@@ -45,6 +47,18 @@ export function GeneratorView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GenerateError | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [view, setView] = useState<VersionView>("humanized");
+  // A finished humanization becomes the current version and is shown (FR-26).
+  const humanize = useHumanize((humanized) => {
+    setDraft(humanized);
+    setView("humanized");
+  });
+
+  function retryHumanize() {
+    if (!draft) return;
+    const { original } = humanizePair(draft);
+    if (original) void humanize.start(draft.id, original.id);
+  }
 
   useEffect(() => {
     // Browser-only state: remembered settings, saved resumes and today's usage.
@@ -89,6 +103,7 @@ export function GeneratorView() {
     if (!parsed.success) return setErrors(toFieldErrors(parsed.error));
     setErrors({});
     setError(null);
+    humanize.cancel();
     setBusy(true);
     const result = await postJson<{ draft: Draft; usage: UsageStatus }>(
       "/api/generate",
@@ -96,8 +111,12 @@ export function GeneratorView() {
     );
     setBusy(false);
     if (result.ok) {
-      setDraft(result.data.draft);
+      const created = result.data.draft;
+      setDraft(created);
+      setView("humanized");
       setUsage(result.data.usage);
+      // Only the body is humanized, after the Claude draft is already on screen (FR-21, FR-25).
+      if (created.humanize.enabled) void humanize.start(created.id, created.currentVersionId);
       return;
     }
     if (result.error === "daily_limit_reached") {
@@ -238,8 +257,8 @@ export function GeneratorView() {
               {settings.humanize.enabled && (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Not active yet: these settings are saved with the draft, and humanizing is added
-                    in the next phase.
+                    Only the 2–3 sentence body is sent; the greeting, link and sign-off stay as they
+                    are.
                   </p>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="flex flex-col gap-1.5">
@@ -320,7 +339,14 @@ export function GeneratorView() {
         </CardContent>
       </Card>
 
-      <ResultPanel draft={draft} busy={busy} />
+      <ResultPanel
+        draft={draft}
+        busy={busy}
+        humanize={humanize.state}
+        view={view}
+        onViewChange={setView}
+        onRetryHumanize={retryHumanize}
+      />
     </div>
   );
 }

@@ -5,6 +5,8 @@ import {
   getAppPassword,
   getSessionSecretFromEnv,
   getStorageDriver,
+  getUndetectableApiKey,
+  getUndetectableBaseUrl,
   isAuthEnabled,
 } from "@/lib/config";
 
@@ -20,6 +22,7 @@ const CLEAN = {
   NETLIFY_BLOBS_CONTEXT: undefined,
   APP_PASSWORD: undefined,
   SESSION_SECRET: undefined,
+  UNDETECTABLE_API_KEY: undefined,
 };
 
 function env(values: Record<string, string | undefined>) {
@@ -91,9 +94,13 @@ describe("assertSafeRuntimeConfig", () => {
     expect(() => assertSafeRuntimeConfig()).not.toThrow();
   });
 
-  it("allows the real Undetectable address", () => {
+  it("allows the real Undetectable address, with or without a trailing slash", () => {
     env({ NODE_ENV: "production", UNDETECTABLE_BASE_URL: "https://humanize.undetectable.ai" });
     expect(() => assertSafeRuntimeConfig()).not.toThrow();
+    env({ UNDETECTABLE_BASE_URL: "https://humanize.undetectable.ai/" });
+    expect(() => assertSafeRuntimeConfig()).not.toThrow();
+    env({ UNDETECTABLE_BASE_URL: "http://localhost:3199" });
+    expect(() => assertSafeRuntimeConfig()).toThrow(/UNDETECTABLE_BASE_URL/);
   });
 
   it("on a deployed Netlify site, allows only the Blobs store", () => {
@@ -111,5 +118,21 @@ describe("assertSafeRuntimeConfig", () => {
   it("allows the file store under netlify dev", () => {
     env({ NODE_ENV: "development", CONTEXT: "dev", NETLIFY_DEV: "true", STORAGE_DRIVER: "file" });
     expect(() => assertSafeRuntimeConfig()).not.toThrow();
+  });
+});
+
+describe("Undetectable settings", () => {
+  it("defaults to the real API address and trims a trailing slash", () => {
+    expect(getUndetectableBaseUrl()).toBe("https://humanize.undetectable.ai");
+    env({ UNDETECTABLE_BASE_URL: "http://localhost:3199/" });
+    expect(getUndetectableBaseUrl()).toBe("http://localhost:3199");
+  });
+
+  it("treats an empty key as not set", () => {
+    expect(getUndetectableApiKey()).toBeNull();
+    env({ UNDETECTABLE_API_KEY: "  " });
+    expect(getUndetectableApiKey()).toBeNull();
+    env({ UNDETECTABLE_API_KEY: "key" });
+    expect(getUndetectableApiKey()).toBe("key");
   });
 });

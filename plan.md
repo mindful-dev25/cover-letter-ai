@@ -168,15 +168,19 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - E2E with `tests/e2e/mock-server.ts` (a fake Messages API on port 3199 that records requests and can queue refusals or errors): email format, cover letter format, the limit (4th → 429, no Claude request, another IP unaffected), retry after a refusal, input checks, remembered settings (acceptance 2, 3, 10, 11).
 
 ### Phase 4 — Humanizer (FR-21 – FR-27)
-- `lib/undetectable/client.ts`: `submit`, `getDocument`, `getCredits`, using the `apikey` header and `UNDETECTABLE_BASE_URL`. Maps 401 / 402 / "Insufficient credits" / 429 / 5xx to typed errors.
-- `options.ts`: allowed readability, strength and model values; `purpose` derived from the output type (`Cover Letter` / `Business Material`).
-- `POST /api/humanize { draftId, versionId }`: send **only the body**; skip with a message if it's < 50 characters (FR-24); return `{ docId }`.
-- `GET /api/humanize/[docId]?draftId=`: one `/document` call. When `output` is present, save a `humanized` version (body replaced, the rest re-assembled) and return it; otherwise `{ status: "pending" }`.
-- Client hook `useHumanize`: polls every 5 s, gives up after 90 s, shows progress and a **Retry humanize** button on any failure while the Claude draft stays visible (FR-23, FR-25).
-- Generate flow: when the switch is on, start humanizing automatically after the draft returns.
-- `VersionToggle`: *Claude original* / *Humanized* (FR-26).
-- `GET /api/undetectable/credits` for Settings (FR-27).
-- **Tests:** unit tests for the client (status handling, payload has only the body, purpose mapping). E2E: humanized body replaces the original while greeting, URL line and sign-off are unchanged; toggling back; mock returns 402 → message and Retry works; mock never finishes → timeout message after 90 s (with a shortened timeout in tests) (acceptance 4).
+- `lib/undetectable/client.ts`: `submit`, `getDocument`, `getCredits`, with the `apikey` header, `UNDETECTABLE_BASE_URL` (trailing slash trimmed) and a 20 s timeout per call. Answers are checked with Zod; `output` missing, null or blank means "still working".
+- `errors.ts`: 401/403 → key rejected, 402 **or** "Insufficient credits" in any answer (the docs show it as a 400) → out of credits, 429 → rate limited (the app answers 503, so it's never confused with the daily limit), 5xx → unavailable, plus timeout, connection and unreadable answers. Messages never include the key.
+- `options.ts`: `purpose` from the output type (`Cover Letter` / `Business Material`), the 50-character minimum, and tidying the output into one paragraph like Claude's body.
+- `POST /api/humanize { draftId, versionId }`: sends **only the body** of that version with the draft's saved humanizer settings → `202 { docId }`. A body under 50 characters → `422 too_short` with no Undetectable call (FR-24); a version that is already humanized → 409.
+- `GET /api/humanize/[docId]?draftId=&versionId=`: one `/document` call. When done, saves a `humanized` version (body replaced, subject kept, greeting / portfolio line / sign-off assembled again), makes it the current version and returns the draft; otherwise `{ status: "pending" }`. Asking again for a finished document returns the saved version without another call. The document id must be a plain id (letters, digits, `-`, `_`).
+- Versions gain `sourceVersionId` (nullable, default null for older records): a humanized version points at the version it came from. `lib/letter/versions.ts` has `buildHumanizedVersion`, `withNewVersion` and `humanizePair` (the two sides of the switch).
+- Browser: `runHumanize` (pure, unit-tested) submits, polls every 5 s and gives up once 90 s have passed, with one last check at the deadline. `useHumanize` wraps it and cancels on a new Generate or when leaving the page.
+- Generate flow: when the draft's humanizer is on, humanizing starts as soon as the Claude draft is shown. Progress, the skip note and failures (with **Retry humanize**) appear above the letter; the Claude draft stays visible throughout (FR-25). Humanizing and retries never use a daily draft (FR-44).
+- Version switch *Claude original* / *Humanized* (FR-26): a two-button group with `aria-pressed`, shown once both exist. It changes only what's displayed; the humanized version stays the current one.
+- `GET /api/undetectable/credits` for Settings (FR-27); the Settings page itself comes in Phase 7.
+- **Tests:**
+  - Unit: the client (request shape, `apikey`, every error mapping, pending vs done, timeouts), options, the routes (only the body sent, settings and purpose, 50-character skip, 404/409/400, saving and repeat checks), `runHumanize` (polling, 90 s deadline, skip, cancel) and the version helpers.
+  - E2E (the mock server also fakes `/submit`, `/document` and `/check-user-credits`): humanized body replaces the original while subject, greeting, URL line and sign-off are unchanged, and switching back; exactly the body and chosen settings sent; 402 and "Insufficient credits" → message, then Retry works without using a draft; a document that takes two polls; a document that never finishes → timeout message, using Playwright's fake clock; a short body is skipped; switch off → no Undetectable calls (acceptance 4).
 
 ### Phase 5 — Feedback revisions, manual editing, version history (FR-28 – FR-34)
 - `lib/claude/revise.ts`: send resume, job description, **current** full text (including manual edits), output type and feedback; same schema and checks as generate.
@@ -217,7 +221,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - The mock server returns canned Claude responses (structured JSON in the Messages API shape) and simulates Undetectable's submit → pending → done, plus error modes picked per test via a control endpoint.
   - Tests simulate different IPs by sending `x-nf-client-connection-ip`.
   - Storage is reset between tests through `POST /api/test/reset`, which exists only when `STORAGE_DRIVER=memory` and `ALLOW_TEST_SETTINGS=1`.
-- **Real-API smoke test (manual, at the end of Phases 3 and 4):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
+- **Real-API smoke test (manual, at the end of Phases 3 and 4; not yet run):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
 - CI is not part of v1. Tests run locally before each commit; Netlify runs only the build.
 
 ## 7. Requirement → phase map

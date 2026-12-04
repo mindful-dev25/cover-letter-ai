@@ -1,6 +1,7 @@
 /**
- * Fake Claude Messages API for end-to-end tests (plan.md §6). Run with `node`; Node strips the
- * types. Control endpoints under /__mock let a test queue failures and inspect requests.
+ * Fake Claude Messages API and Undetectable AI API for end-to-end tests (plan.md §6). Run with
+ * `node`; Node strips the types. Control endpoints under /__mock let a test queue failures and
+ * inspect requests.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
@@ -12,9 +13,18 @@ type Queued =
   | { type: "max_tokens" }
   | { type: "error"; status: number };
 
+/** What the next Undetectable `/submit` does: finish after some polls, never finish, or fail. */
+type UndetectableQueued =
+  | { type: "ok"; pendingPolls?: number; output?: string }
+  | { type: "never" }
+  | { type: "error"; status: number; body?: unknown };
+
 type RecordedRequest = { path: string; headers: Record<string, string>; body: unknown };
+type MockDocument = { input: string; pollsLeft: number; output: string | null };
 
 let queue: Queued[] = [];
+let undetectableQueue: UndetectableQueued[] = [];
+let documents = new Map<string, MockDocument>();
 let requests: RecordedRequest[] = [];
 
 const BODY =
@@ -47,6 +57,10 @@ function message(model: string, text: string, stopReason: string) {
   };
 }
 
+/** The default humanized body; the trailing newline checks that the app tidies it. */
+const HUMANIZED_BODY =
+  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team.\n";
+
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -65,6 +79,8 @@ const server = createServer(async (req, res) => {
     if (path === "/__mock/health") return send(res, 200, { ok: true });
     if (path === "/__mock/reset" && req.method === "POST") {
       queue = [];
+      undetectableQueue = [];
+      documents = new Map();
       requests = [];
       return send(res, 200, { ok: true });
     }
@@ -73,15 +89,59 @@ const server = createServer(async (req, res) => {
       queue.push(...body.responses);
       return send(res, 200, { queued: queue.length });
     }
-    if (path === "/__mock/claude/requests") return send(res, 200, { requests });
+    if (path === "/__mock/undetectable/queue" && req.method === "POST") {
+      const body = (await readJson(req)) as { responses: UndetectableQueued[] };
+      undetectableQueue.push(...body.responses);
+      return send(res, 200, { queued: undetectableQueue.length });
+    }
+    if (path === "/__mock/requests") return send(res, 200, { requests });
 
-    if (path === "/v1/messages" && req.method === "POST") {
-      const body = (await readJson(req)) as { model: string; system?: string; messages?: [] };
+    const record = (body: unknown) => {
       const headers: Record<string, string> = {};
       for (const [name, value] of Object.entries(req.headers)) {
         if (typeof value === "string") headers[name] = value;
       }
       requests.push({ path: req.url ?? path, headers, body });
+    };
+
+    // --- Undetectable AI (FR-22, FR-23, FR-27) ---
+    if (path === "/submit" && req.method === "POST") {
+      const body = (await readJson(req)) as { content?: string };
+      record(body);
+      const next = undetectableQueue.shift() ?? { type: "ok" };
+      if (next.type === "error") return send(res, next.status, next.body ?? { error: "mock" });
+      const id = `mock-doc-${documents.size + 1}`;
+      documents.set(id, {
+        input: body.content ?? "",
+        pollsLeft: next.type === "never" ? Infinity : (next.pendingPolls ?? 0),
+        output: next.type === "ok" ? (next.output ?? HUMANIZED_BODY) : null,
+      });
+      return send(res, 200, { status: "Document submitted successfully", id });
+    }
+    if (path === "/document" && req.method === "POST") {
+      const body = (await readJson(req)) as { id?: string };
+      record(body);
+      const doc = documents.get(body.id ?? "");
+      if (!doc) return send(res, 404, { error: "Document not found" });
+      const done = doc.pollsLeft <= 0;
+      if (!done) doc.pollsLeft -= 1;
+      return send(res, 200, {
+        id: body.id,
+        input: doc.input,
+        output: done ? doc.output : null,
+        readability: "University",
+        purpose: "Cover Letter",
+        createdDate: new Date().toISOString(),
+      });
+    }
+    if (path === "/check-user-credits" && req.method === "GET") {
+      record(null);
+      return send(res, 200, { baseCredits: 1000, boostCredits: 500, credits: 1500 });
+    }
+
+    if (path === "/v1/messages" && req.method === "POST") {
+      const body = (await readJson(req)) as { model: string; system?: string; messages?: [] };
+      record(body);
 
       const next = queue.shift() ?? { type: "ok" };
       if (next.type === "error") {

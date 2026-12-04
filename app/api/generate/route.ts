@@ -85,6 +85,7 @@ export async function POST(request: Request) {
         }),
         feedback: null,
         undetectableDocumentId: null,
+        sourceVersionId: null,
         createdAt: now,
       },
     ],

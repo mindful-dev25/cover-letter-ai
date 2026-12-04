@@ -1,5 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
-import { MOCK_PORT, MOCK_URL, TEST_ANTHROPIC_KEY, TEST_PASSWORD } from "./tests/e2e/testEnv";
+import {
+  MOCK_PORT,
+  MOCK_URL,
+  TEST_ANTHROPIC_KEY,
+  TEST_PASSWORD,
+  TEST_UNDETECTABLE_KEY,
+} from "./tests/e2e/testEnv";
 
 // Two servers: one with a password (most tests) and one without (login turned off).
 const PORT = 3100;
@@ -11,9 +17,11 @@ const sharedEnv = {
   DAILY_DRAFT_LIMIT: "3",
   // SESSION_SECRET is left unset on purpose: the app generates and stores one.
   SESSION_SECRET: "",
-  // Claude calls go to the local mock server, never the real API.
+  // Claude and Undetectable calls go to the local mock server, never the real APIs.
   CLAUDE_API_BASE_URL: MOCK_URL,
   ANTHROPIC_API_KEY: TEST_ANTHROPIC_KEY,
+  UNDETECTABLE_BASE_URL: MOCK_URL,
+  UNDETECTABLE_API_KEY: TEST_UNDETECTABLE_KEY,
 };
 
 export default defineConfig({

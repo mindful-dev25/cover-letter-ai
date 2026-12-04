@@ -1,0 +1,45 @@
+import { jsonError } from "@/lib/http/errors";
+import { parseJsonBody, requireAuth } from "@/lib/http/route";
+import { createDraftRepo } from "@/lib/repos/drafts";
+import { HumanizeRequestSchema } from "@/lib/schemas/draft";
+import { getUndetectableClient } from "@/lib/undetectable/client";
+import { buildSubmitRequest, MIN_HUMANIZE_CHARS } from "@/lib/undetectable/options";
+import { undetectableErrorResponse } from "@/lib/undetectable/route";
+
+/**
+ * POST /api/humanize — sends one version's body (and only the body, FR-21) to Undetectable AI
+ * with the draft's humanizer settings and returns its document id. The browser then polls
+ * `GET /api/humanize/:docId` (FR-23, NFR-3). Doesn't count toward the daily limit (FR-44).
+ */
+export async function POST(request: Request) {
+  const denied = await requireAuth(request);
+  if (denied) return denied;
+  const parsed = await parseJsonBody(request, HumanizeRequestSchema);
+  if (!parsed.ok) return parsed.response;
+  const { draftId, versionId } = parsed.data;
+
+  const draft = await createDraftRepo().get(draftId);
+  const version = draft?.versions.find((v) => v.id === versionId);
+  if (!draft || !version) {
+    return jsonError(404, "not_found", "This draft or version no longer exists.");
+  }
+  if (version.kind === "humanized") {
+    return jsonError(409, "already_humanized", "This version is already humanized.");
+  }
+  if (version.body.trim().length < MIN_HUMANIZE_CHARS) {
+    return jsonError(
+      422,
+      "too_short",
+      `Not humanized: Undetectable AI needs at least ${MIN_HUMANIZE_CHARS} characters, and the body is shorter.`,
+    );
+  }
+
+  try {
+    const { id } = await getUndetectableClient().submit(
+      buildSubmitRequest(version.body.trim(), draft.outputType, draft.humanize),
+    );
+    return Response.json({ docId: id }, { status: 202 });
+  } catch (error) {
+    return undetectableErrorResponse(error);
+  }
+}

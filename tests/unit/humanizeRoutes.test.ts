@@ -1,0 +1,209 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as statusRoute from "@/app/api/humanize/[docId]/route";
+import * as submitRoute from "@/app/api/humanize/route";
+import * as creditsRoute from "@/app/api/undetectable/credits/route";
+import { createDraftRepo } from "@/lib/repos/drafts";
+import type { Draft, DraftVersion } from "@/lib/schemas/draft";
+import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { UndetectableError } from "@/lib/undetectable/errors";
+
+const submit = vi.fn();
+const getDocument = vi.fn();
+const getCredits = vi.fn();
+let configured = true;
+vi.mock("@/lib/undetectable/client", () => ({
+  getUndetectableClient: () => {
+    if (!configured) throw new UndetectableError("not_configured");
+    return { submit, getDocument, getCredits };
+  },
+}));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  connection: async () => {},
+}));
+
+const BODY =
+  "I led the rebuild of Brightpath's dashboard in React and TypeScript. It cut page load time by 40%.";
+const createdAt = "2026-12-04T10:00:00.000Z";
+const generated: DraftVersion = {
+  id: crypto.randomUUID(),
+  kind: "generated",
+  subject: null,
+  body: BODY,
+  fullText: `Dear Hiring Manager,\n\n${BODY}\n\nYou can see my work at https://alex.example.com.\n\nSincerely,\nAlex Example`,
+  feedback: null,
+  undetectableDocumentId: null,
+  sourceVersionId: null,
+  createdAt,
+};
+let draft: Draft;
+
+beforeEach(async () => {
+  resetMemoryStores();
+  configured = true;
+  submit.mockReset().mockResolvedValue({ id: "doc-1" });
+  getDocument.mockReset().mockResolvedValue({ output: null });
+  getCredits.mockReset();
+  vi.stubEnv("STORAGE_DRIVER", "memory");
+  vi.stubEnv("APP_PASSWORD", "");
+  draft = await createDraftRepo().save({
+    id: crypto.randomUUID(),
+    resumeId: null,
+    resumeLabel: "Frontend",
+    applicantName: "Alex Example",
+    portfolioUrl: "https://alex.example.com",
+    jobDescription: "Acme is hiring.",
+    company: "Acme",
+    role: "Frontend Engineer",
+    contactName: null,
+    outputType: "cover_letter",
+    model: "claude-opus-5-5",
+    humanize: { enabled: true, readability: "Journalist", strength: "Quality", model: "v2" },
+    currentVersionId: generated.id,
+    versions: [generated],
+    createdAt,
+    updatedAt: createdAt,
+  });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+const post = (body: unknown) =>
+  submitRoute.POST(
+    new Request("http://localhost/api/humanize", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+const status = (docId: string, draftId = draft.id, versionId = generated.id) =>
+  statusRoute.GET(
+    new Request(`http://localhost/api/humanize/${docId}?draftId=${draftId}&versionId=${versionId}`),
+    { params: Promise.resolve({ docId }) },
+  );
+
+describe("POST /api/humanize", () => {
+  it("sends only the body with the draft's settings (FR-21, FR-22)", async () => {
+    const response = await post({ draftId: draft.id, versionId: generated.id });
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ docId: "doc-1" });
+    expect(submit).toHaveBeenCalledWith({
+      content: BODY,
+      readability: "Journalist",
+      purpose: "Cover Letter",
+      strength: "Quality",
+      model: "v2",
+    });
+  });
+
+  it("skips a body under 50 characters without calling Undetectable (FR-24)", async () => {
+    const short = { ...generated, id: crypto.randomUUID(), body: "Too short. Really." };
+    await createDraftRepo().save({ ...draft, versions: [...draft.versions, short] });
+    const response = await post({ draftId: draft.id, versionId: short.id });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ error: "too_short" });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("refuses to humanize a humanized version", async () => {
+    const humanized = {
+      ...generated,
+      id: crypto.randomUUID(),
+      kind: "humanized" as const,
+      sourceVersionId: generated.id,
+    };
+    await createDraftRepo().save({ ...draft, versions: [...draft.versions, humanized] });
+    expect((await post({ draftId: draft.id, versionId: humanized.id })).status).toBe(409);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for an unknown draft or version, 400 for a bad body", async () => {
+    expect((await post({ draftId: crypto.randomUUID(), versionId: generated.id })).status).toBe(
+      404,
+    );
+    expect((await post({ draftId: draft.id, versionId: crypto.randomUUID() })).status).toBe(404);
+    expect((await post({ draftId: "nope", versionId: generated.id })).status).toBe(400);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("passes on Undetectable errors with their status (FR-25)", async () => {
+    submit.mockRejectedValueOnce(new UndetectableError("no_credits"));
+    const response = await post({ draftId: draft.id, versionId: generated.id });
+    expect(response.status).toBe(402);
+    expect(await response.json()).toMatchObject({
+      error: "humanize_no_credits",
+      message: expect.stringMatching(/out of credits/),
+    });
+    configured = false;
+    const missing = await post({ draftId: draft.id, versionId: generated.id });
+    expect(missing.status).toBe(500);
+    expect(await missing.json()).toMatchObject({ error: "humanize_not_configured" });
+  });
+});
+
+describe("GET /api/humanize/:docId", () => {
+  it("answers pending while there is no output", async () => {
+    const response = await status("doc-1");
+    expect(await response.json()).toEqual({ status: "pending" });
+    expect(getDocument).toHaveBeenCalledWith("doc-1");
+    expect((await createDraftRepo().get(draft.id))?.versions).toHaveLength(1);
+  });
+
+  it("saves a humanized version as the current one when done (FR-21, FR-26)", async () => {
+    getDocument.mockResolvedValueOnce({ output: "Human one.\n\nHuman two. " });
+    const response = await status("doc-1");
+    const body = await response.json();
+    expect(body.status).toBe("done");
+    const humanized = body.draft.versions[1];
+    expect(humanized).toMatchObject({
+      kind: "humanized",
+      body: "Human one. Human two.",
+      undetectableDocumentId: "doc-1",
+      sourceVersionId: generated.id,
+    });
+    expect(humanized.fullText).toBe(
+      "Dear Hiring Manager,\n\nHuman one. Human two.\n\nYou can see my work at https://alex.example.com.\n\nSincerely,\nAlex Example",
+    );
+    const stored = await createDraftRepo().get(draft.id);
+    expect(stored?.currentVersionId).toBe(humanized.id);
+
+    // Asking again doesn't add a second version or call Undetectable again.
+    getDocument.mockClear();
+    const again = await (await status("doc-1")).json();
+    expect(again.draft.versions).toHaveLength(2);
+    expect(getDocument).not.toHaveBeenCalled();
+  });
+
+  it("refuses ids that could change the upstream request", async () => {
+    expect((await status("../credits")).status).toBe(400);
+    expect((await status("doc-1", "nope")).status).toBe(400);
+    expect((await status("doc-1", crypto.randomUUID())).status).toBe(404);
+    expect(getDocument).not.toHaveBeenCalled();
+  });
+
+  it("passes on Undetectable errors (FR-25)", async () => {
+    getDocument.mockRejectedValueOnce(new UndetectableError("rate_limited"));
+    const response = await status("doc-1");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "humanize_rate_limited" });
+  });
+});
+
+describe("GET /api/undetectable/credits", () => {
+  it("returns the balance (FR-27)", async () => {
+    getCredits.mockResolvedValueOnce({ credits: 1500, baseCredits: 1000, boostCredits: 500 });
+    const response = await creditsRoute.GET(
+      new Request("http://localhost/api/undetectable/credits"),
+    );
+    expect(await response.json()).toEqual({ credits: 1500, baseCredits: 1000, boostCredits: 500 });
+  });
+
+  it("explains a missing key", async () => {
+    configured = false;
+    const response = await creditsRoute.GET(
+      new Request("http://localhost/api/undetectable/credits"),
+    );
+    expect(response.status).toBe(500);
+    expect((await response.json()).message).toMatch(/UNDETECTABLE_API_KEY/);
+  });
+});

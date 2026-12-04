@@ -1,33 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  addResume,
+  BODY,
   claudeRequests,
+  JOB,
   loginFromScratch,
   queueClaude,
   resetTestData,
   useUniqueIp,
 } from "./helpers";
 import { TEST_ANTHROPIC_KEY } from "./testEnv";
-
-const JOB = `Acme is hiring a Senior Frontend Engineer to lead work on our customer dashboard.
-You will build fast, accessible interfaces in React and TypeScript and mentor other engineers.
-Hiring manager: Jane Doe`;
-const BODY =
-  "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role.";
-
-async function addResume(page: Page, label = "Frontend") {
-  const response = await page.request.post("/api/resumes", {
-    data: {
-      label,
-      fileName: `${label.toLowerCase()}.pdf`,
-      extractedText:
-        "Alex Example. Senior Frontend Engineer, Brightpath Labs. Rebuilt the customer dashboard in React and TypeScript; cut page load time by 40%.",
-      applicantName: "Alex Example",
-      portfolioUrl: "https://alex.example.com",
-    },
-  });
-  expect(response.status()).toBe(201);
-  return (await response.json()).resume.id as string;
-}
 
 const generateButton = (page: Page) => page.getByRole("button", { name: "Generate", exact: true });
 const letter = (page: Page) => page.getByLabel("Letter", { exact: true });

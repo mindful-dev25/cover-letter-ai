@@ -77,6 +77,8 @@ export const DraftVersionSchema = z.object({
   fullText: z.string(),
   feedback: nullableText,
   undetectableDocumentId: nullableText,
+  /** For `humanized`: the version whose body was humanized. Added in Phase 4. */
+  sourceVersionId: z.uuid().nullable().default(null),
   createdAt: isoDate,
 });
 export type DraftVersion = z.infer<typeof DraftVersionSchema>;
@@ -117,6 +119,16 @@ export type DraftSummary = z.infer<typeof DraftSummarySchema>;
 export function currentVersion(draft: Draft): DraftVersion {
   return draft.versions.find((v) => v.id === draft.currentVersionId) ?? draft.versions.at(-1)!;
 }
+
+/** Body of `POST /api/humanize` (FR-21): humanize this version's body. */
+export const HumanizeRequestSchema = z.strictObject({
+  draftId: z.uuid(),
+  versionId: z.uuid(),
+});
+export type HumanizeRequest = z.infer<typeof HumanizeRequestSchema>;
+
+/** `GET /api/humanize/:docId` answers (FR-23). */
+export type HumanizeStatus = { status: "pending" } | { status: "done"; draft: Draft };
 
 /** `GET /api/usage` and the `usage` part of a generate response (FR-46). */
 export type UsageStatus = {

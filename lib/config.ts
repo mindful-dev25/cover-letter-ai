@@ -73,7 +73,6 @@ export function getSessionSecretFromEnv(): string | null {
   return value;
 }
 
-/** `npm run test:e2e` sets this; it allows test-only settings in a production build. */
 /** New drafts allowed per IP per rolling 24 hours (FR-44). `DAILY_DRAFT_LIMIT`, default 3. */
 export function getDailyDraftLimit(): number {
   const raw = process.env.DAILY_DRAFT_LIMIT?.trim();
@@ -97,6 +96,20 @@ export function getAnthropicApiKey(): string | null {
   return process.env.ANTHROPIC_API_KEY?.trim() || null;
 }
 
+export const DEFAULT_UNDETECTABLE_BASE_URL = "https://humanize.undetectable.ai";
+
+/** The Undetectable AI API address (`UNDETECTABLE_BASE_URL`), without a trailing slash. */
+export function getUndetectableBaseUrl(): string {
+  const value = process.env.UNDETECTABLE_BASE_URL?.trim() || DEFAULT_UNDETECTABLE_BASE_URL;
+  return value.replace(/\/+$/, "");
+}
+
+/** `UNDETECTABLE_API_KEY`, or null when it is not set. */
+export function getUndetectableApiKey(): string | null {
+  return process.env.UNDETECTABLE_API_KEY?.trim() || null;
+}
+
+/** `npm run test:e2e` sets this; it allows test-only settings in a production build. */
 export function areTestSettingsAllowed(): boolean {
   return process.env.ALLOW_TEST_SETTINGS === "1";
 }
@@ -116,8 +129,7 @@ export function assertSafeRuntimeConfig(): void {
   // App-specific on purpose: the Anthropic SDK itself reads ANTHROPIC_BASE_URL, which tools such
   // as Claude Code may set. The app passes CLAUDE_API_BASE_URL (or the real API) explicitly.
   if (process.env.CLAUDE_API_BASE_URL) mockApis.push("CLAUDE_API_BASE_URL");
-  const undetectable = process.env.UNDETECTABLE_BASE_URL;
-  if (undetectable && undetectable !== "https://humanize.undetectable.ai") {
+  if (getUndetectableBaseUrl() !== DEFAULT_UNDETECTABLE_BASE_URL) {
     mockApis.push("UNDETECTABLE_BASE_URL");
   }
 
