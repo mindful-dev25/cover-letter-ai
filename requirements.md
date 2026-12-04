@@ -21,7 +21,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Name / portfolio URL | Set **per resume** | User |
 | LLM | Claude via the official Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | User |
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
-| Access control | Single password login | User |
+| Access control | Single password login; `APP_PASSWORD` optional (empty = no login, everywhere) | User |
 | Generation limit | **3 new drafts per IP address per rolling 24 hours** (cover letters and emails together). Revisions, re-humanizing, edits and downloads are not counted | User |
 | Claude model choice | Dropdown, default Claude Opus 5.5 | User |
 | Humanizer settings shown | Toggle + readability + strength + humanizer model; purpose set automatically | User |
@@ -43,7 +43,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 ### 4.1 Access
 
-- **FR-1** The app is protected by one password, set in an environment variable (`APP_PASSWORD`). There are no accounts or sign-up.
+- **FR-1** The app is protected by one password, set in an environment variable (`APP_PASSWORD`). There are no accounts or sign-up. `APP_PASSWORD` is optional: when it is empty, login is turned off everywhere (including on Netlify), anyone who can open the app can use it, and the server logs a warning at startup.
 - **FR-2** After a correct password the user gets a signed, HTTP-only session cookie (e.g. 30 days). Every page and API route except the login page requires it.
 - **FR-3** A logout action clears the session.
 - **FR-4** Failed logins are rate-limited (for example 5 attempts per 15 minutes per IP).
@@ -256,7 +256,7 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 
 ## 8. Non-functional requirements
 
-- **NFR-1 Secrets** — `ANTHROPIC_API_KEY`, `UNDETECTABLE_API_KEY`, `APP_PASSWORD`, `SESSION_SECRET` are Netlify environment variables only; never sent to the browser or logged.
+- **NFR-1 Secrets** — `ANTHROPIC_API_KEY`, `UNDETECTABLE_API_KEY`, `APP_PASSWORD`, `SESSION_SECRET` are Netlify environment variables only; never sent to the browser or logged. `SESSION_SECRET` is optional: if empty, one is generated and kept in storage, never sent to the browser.
 - **NFR-2 Privacy** — resume text and job descriptions are sent only to Anthropic and (body only) Undetectable AI. No analytics or third-party trackers.
 - **NFR-3 Serverless time limits** — every server call must finish within Netlify's synchronous function timeout (check the current limit for the chosen plan when building). Therefore:
   - Claude calls use low effort and short `max_tokens`, and may stream.

@@ -19,20 +19,24 @@ cp .env.example .env.local   # then fill in the values
 npm run dev                  # http://localhost:3000
 ```
 
-From Phase 1 on, use `netlify dev` instead of `npm run dev` so the app can use a local Netlify Blobs store.
+Every setting except the API keys is optional:
+
+- **Storage:** with no `STORAGE_DRIVER`, data is kept as JSON files in `.data/` (git-ignored) locally, and in Netlify Blobs on Netlify or under `netlify dev`.
+- **Password:** with no `APP_PASSWORD`, there is no login at all, locally **and on Netlify**: anyone who can open the app can use it and spend your API credits. The server logs a warning at startup. Changing `APP_PASSWORD` logs out every existing session.
+- **Session secret:** with no `SESSION_SECRET`, a random secret is generated on first login and saved in storage (key `session-secret` in the `auth` store), so every server instance uses the same one.
 
 ## Scripts
 
-| Command                           | What it does                                                          |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `npm run dev`                     | Start the dev server                                                  |
-| `npm run build`                   | Production build                                                      |
-| `npm run lint`                    | ESLint                                                                |
-| `npm run typecheck`               | TypeScript check                                                      |
-| `npm run format` / `format:check` | Prettier write / check                                                |
-| `npm test`                        | Unit tests (Vitest)                                                   |
-| `npm run test:e2e`                | End-to-end tests (Playwright; starts its own dev server on port 3100) |
-| `npm run check`                   | Lint, typecheck, format check and unit tests                          |
+| Command                           | What it does                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Start the dev server                                                                      |
+| `npm run build`                   | Production build                                                                          |
+| `npm run lint`                    | ESLint                                                                                    |
+| `npm run typecheck`               | TypeScript check                                                                          |
+| `npm run format` / `format:check` | Prettier write / check                                                                    |
+| `npm test`                        | Unit tests (Vitest)                                                                       |
+| `npm run test:e2e`                | End-to-end tests (Playwright; builds the app into `.next-e2e` and serves it on port 3100) |
+| `npm run check`                   | Lint, typecheck, format check and unit tests                                              |
 
 First-time Playwright setup: `npx playwright install chromium`.
 
@@ -40,15 +44,15 @@ First-time Playwright setup: `npx playwright install chromium`.
 
 See [.env.example](.env.example). In production, set them in Netlify under **Site configuration → Environment variables**.
 
-| Name                    | Secret | Purpose                                            |
-| ----------------------- | ------ | -------------------------------------------------- |
-| `APP_PASSWORD`          | yes    | Login password                                     |
-| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 random bytes)       |
-| `ANTHROPIC_API_KEY`     | yes    | Claude API                                         |
-| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API                                |
-| `DAILY_DRAFT_LIMIT`     | no     | New drafts per IP per 24 h (default 3)             |
-| `STORAGE_DRIVER`        | no     | `blobs` (default), `memory` or `file` (tests only) |
-| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`     |
+| Name                    | Secret | Purpose                                                                             |
+| ----------------------- | ------ | ----------------------------------------------------------------------------------- |
+| `APP_PASSWORD`          | yes    | Login password. Optional: empty means no login (open to anyone)                     |
+| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 characters). Optional: generated and stored if empty |
+| `ANTHROPIC_API_KEY`     | yes    | Claude API                                                                          |
+| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API                                                                 |
+| `DAILY_DRAFT_LIMIT`     | no     | New drafts per IP per 24 h (default 3)                                              |
+| `STORAGE_DRIVER`        | no     | Optional. Default: `file` locally, `blobs` on Netlify. `memory` is for tests        |
+| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`                                      |
 
 ## Deploying to Netlify
 

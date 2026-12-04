@@ -10,7 +10,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
 
 | Area | Choice | Notes |
 |---|---|---|
-| Framework | Next.js 16.5 (App Router), TypeScript `strict` | Netlify supports Next.js 13.5+; bundled docs in `node_modules/next/dist/docs/` |
+| Framework | Next.js 16.4.6, pinned (App Router), TypeScript `strict` | 16.5.0's Turbopack fails to write build files on the Windows dev machine (os error 32); revisit on the next 16.5.x patch. Bundled docs in `node_modules/next/dist/docs/` |
 | Hosting | Netlify (free plan), Next.js adapter applied automatically | Route handlers run as Netlify Functions, **60 s** limit |
 | Package manager | npm | `package-lock.json` committed |
 | UI | Tailwind CSS + shadcn/ui | Components: Button, Input, Textarea, Select, RadioGroup, Switch, Dialog, AlertDialog, Toast (Sonner), Tabs, Card, Badge |
@@ -33,7 +33,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
    - `MemoryStore` / `FileStore` for unit and end-to-end tests, selected with `STORAGE_DRIVER=memory|file`.
    This keeps tests independent of Netlify and of a network connection.
 3. **Claude writes only the body and subject.** `lib/letter/templates.ts` assembles the greeting, the line "You can see my work at <url>." and the sign-off. These are pure functions and get thorough unit tests (FR-15 – FR-18).
-4. **External API base URLs come from env** (`ANTHROPIC_BASE_URL`, which the SDK supports, and `UNDETECTABLE_BASE_URL`). End-to-end tests point both at a local mock server, so the real client code is exercised without spending credits.
+4. **External API base URLs come from env** (`CLAUDE_API_BASE_URL`, passed to the SDK explicitly so a stray `ANTHROPIC_BASE_URL` in the environment is ignored, and `UNDETECTABLE_BASE_URL`). End-to-end tests point both at a local mock server, so the real client code is exercised without spending credits.
 5. **The browser drives Undetectable polling** (NFR-3): `POST /api/humanize` submits and returns an `id`, and the browser polls `GET /api/humanize/[id]` every 5 s for up to 90 s. Each call is well inside the 60 s function limit.
 6. **The Claude call is one non-streaming request.** The body is short, effort is `low`, and the 60 s limit leaves plenty of room. Add streaming only if timings show it's needed.
 7. **A draft is one Blobs record** containing its versions, plus an `_index` record for History (requirements §6).
@@ -98,16 +98,18 @@ cover-letter-ai/
 
 | Name | Used by | Secret | Notes |
 |---|---|---|---|
-| `APP_PASSWORD` | login | yes | |
-| `SESSION_SECRET` | jose signing | yes | ≥ 32 random bytes |
+| `APP_PASSWORD` | login | yes | optional: empty turns login off everywhere (startup warning) |
+| `SESSION_SECRET` | jose signing | yes | optional: if empty, generated once and stored in the `auth` store (`lib/auth/sessionSecret.ts`); ≥ 32 characters when set |
 | `ANTHROPIC_API_KEY` | Claude client | yes | |
 | `UNDETECTABLE_API_KEY` | humanizer | yes | |
 | `DAILY_DRAFT_LIMIT` | daily limit | no | default `3` |
-| `ANTHROPIC_BASE_URL` | tests only | no | points at the mock server in e2e |
+| `CLAUDE_API_BASE_URL` | tests only | no | points at the mock server in e2e; the Claude client always passes `baseURL` explicitly (default `https://api.anthropic.com`), so `ANTHROPIC_BASE_URL` is ignored |
 | `UNDETECTABLE_BASE_URL` | humanizer | no | default `https://humanize.undetectable.ai` |
-| `STORAGE_DRIVER` | storage | no | `blobs` (default), `memory`, `file` |
+| `STORAGE_DRIVER` | storage | no | optional: default `file` locally, `blobs` on Netlify (incl. `netlify dev`); `memory` for tests |
+| `FILE_STORE_DIR` | storage | no | folder for the `file` driver, default `.data` |
+| `ALLOW_TEST_SETTINGS` | tests only | no | `1` lets a production build use test-only settings; set only by Playwright |
 
-Production safety: at startup, if Netlify's `CONTEXT` is `production`, refuse to run when `STORAGE_DRIVER` isn't `blobs` or when a mock base URL is set.
+Production safety (`lib/config.ts`, checked in `instrumentation.ts` at startup and again before storage is used): on a deployed Netlify site only the Blobs store is allowed, with no mock API addresses and no `ALLOW_TEST_SETTINGS`. In any other production build, the memory store and mock API addresses need `ALLOW_TEST_SETTINGS=1`; the file store is allowed.
 
 ---
 
@@ -118,7 +120,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 ### Phase 0 — Project setup
 - `create-next-app` (TypeScript, App Router, ESLint, Tailwind); add Prettier.
 - `shadcn` init; add the components listed in §1.
-- Vitest + Testing Library; Playwright with `webServer` running `next dev` and `STORAGE_DRIVER=memory`.
+- Vitest + Testing Library; Playwright with `webServer` running a production build (`scripts/e2e-server.mjs`, built into `.next-e2e`) and `STORAGE_DRIVER=memory`.
 - `netlify.toml`, `.env.example`, README skeleton (local dev, env vars, deploy).
 - Create the Netlify site from the Git repo; set env vars; deploy a placeholder page.
 - **Done when:** `npm run lint`, `npm test`, `npm run test:e2e` all pass on an empty app, and the Netlify URL serves the placeholder.
@@ -208,7 +210,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 
 - **Unit (Vitest):** pure logic and server modules with the memory store and mocked HTTP: templates, file names, prompts, output validation, daily limit, login rate limit, session, storage contract, Undetectable client, body extraction.
 - **End-to-end (Playwright):**
-  - `webServer` starts the mock server (`tests/e2e/mock-server.ts`) and `next dev` with `STORAGE_DRIVER=memory`, `ANTHROPIC_BASE_URL` and `UNDETECTABLE_BASE_URL` pointing at the mock, and `DAILY_DRAFT_LIMIT=3`.
+  - `webServer` starts the mock server (`tests/e2e/mock-server.ts`) and a production build (`scripts/e2e-server.mjs`) with `STORAGE_DRIVER=memory`, `CLAUDE_API_BASE_URL` and `UNDETECTABLE_BASE_URL` pointing at the mock, and `DAILY_DRAFT_LIMIT=3`.
   - The mock server returns canned Claude responses (structured JSON in the Messages API shape) and simulates Undetectable's submit → pending → done, plus error modes picked per test via a control endpoint.
   - Tests simulate different IPs by sending `x-nf-client-connection-ip`.
   - Storage is reset between tests through a test-only route that exists only when `STORAGE_DRIVER=memory`.

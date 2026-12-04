@@ -1,0 +1,118 @@
+// @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { BlobsServer } from "@netlify/blobs/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBlobsStore } from "@/lib/storage/blobsStore";
+import { createFileStore } from "@/lib/storage/fileStore";
+import { createMemoryStore, resetMemoryStores } from "@/lib/storage/memoryStore";
+import type { KeyValueStore } from "@/lib/storage/types";
+
+let tempDir: string;
+let blobsDir: string;
+let blobsServer: BlobsServer;
+let blobsRun = 0;
+
+// Netlify Blobs driver, tested against the local server that ships with @netlify/blobs.
+beforeAll(async () => {
+  blobsDir = await mkdtemp(path.join(os.tmpdir(), "cla-blobs-"));
+  const token = "test-token";
+  blobsServer = new BlobsServer({ directory: blobsDir, token });
+  const { port } = await blobsServer.start();
+  const url = `http://localhost:${port}`;
+  const context = { edgeURL: url, uncachedEdgeURL: url, token, siteID: "test-site" };
+  vi.stubEnv("NETLIFY_BLOBS_CONTEXT", Buffer.from(JSON.stringify(context)).toString("base64"));
+});
+
+const drivers: Array<[string, () => Promise<KeyValueStore>]> = [
+  [
+    "memory",
+    async () => {
+      resetMemoryStores();
+      return createMemoryStore("drafts");
+    },
+  ],
+  [
+    "blobs",
+    async () => {
+      // A fresh store name per test keeps tests independent.
+      blobsRun++;
+      return createBlobsStore(`drafts-${blobsRun}` as "drafts");
+    },
+  ],
+  [
+    "file",
+    async () => {
+      tempDir = await mkdtemp(path.join(os.tmpdir(), "cla-store-"));
+      return createFileStore("drafts", tempDir);
+    },
+  ],
+];
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await blobsServer?.stop();
+  for (const dir of [tempDir, blobsDir]) {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+describe.each(drivers)("%s store", (_name, make) => {
+  let store: KeyValueStore;
+  beforeEach(async () => {
+    store = await make();
+  });
+
+  it("returns null for a missing key", async () => {
+    expect(await store.getJSON("nope")).toBeNull();
+  });
+
+  it("round-trips JSON values", async () => {
+    const value = { a: 1, text: "Hi, Hiring Team — ünïcode", list: [1, 2], nested: { ok: true } };
+    await store.setJSON("k1", value);
+    expect(await store.getJSON("k1")).toEqual(value);
+  });
+
+  it("overwrites existing values", async () => {
+    await store.setJSON("k", { v: 1 });
+    await store.setJSON("k", { v: 2 });
+    expect(await store.getJSON("k")).toEqual({ v: 2 });
+  });
+
+  it("setJSONIfAbsent writes only the first time", async () => {
+    expect(await store.setJSONIfAbsent("once", { v: 1 })).toBe(true);
+    expect(await store.setJSONIfAbsent("once", { v: 2 })).toBe(false);
+    expect(await store.getJSON("once")).toEqual({ v: 1 });
+  });
+
+  it("deletes keys, and deleting a missing key is fine", async () => {
+    await store.setJSON("k", 1);
+    await store.delete("k");
+    await store.delete("k");
+    expect(await store.getJSON("k")).toBeNull();
+  });
+
+  it("lists keys sorted, with an optional prefix, including keys with special characters", async () => {
+    await store.setJSON("login:1.2.3.4", 1);
+    await store.setJSON("login:2001_db8__1", 1);
+    await store.setJSON("_index", []);
+    await store.setJSON("b", 1);
+    expect(await store.listKeys()).toEqual(["_index", "b", "login:1.2.3.4", "login:2001_db8__1"]);
+    expect(await store.listKeys("login:")).toEqual(["login:1.2.3.4", "login:2001_db8__1"]);
+  });
+
+  it("rejects invalid keys", async () => {
+    await expect(store.setJSON("", 1)).rejects.toThrow();
+    await expect(store.setJSON("/abs", 1)).rejects.toThrow();
+    await expect(store.setJSON("x".repeat(601), 1)).rejects.toThrow();
+  });
+});
+
+describe("memory store", () => {
+  it("keeps stores separate", async () => {
+    resetMemoryStores();
+    await createMemoryStore("auth").setJSON("k", "auth");
+    expect(await createMemoryStore("drafts").getJSON("k")).toBeNull();
+  });
+});

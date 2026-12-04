@@ -20,6 +20,7 @@
 # next.js
 /.next/
 /.next-e2e/
+/.next-e2e-open/
 /out/
 
 # production
@@ -48,3 +49,6 @@ next-env.d.ts
 
 # netlify
 .netlify
+
+# local file storage (STORAGE_DRIVER=file)
+/.data/
