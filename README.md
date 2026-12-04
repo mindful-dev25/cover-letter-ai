@@ -29,16 +29,16 @@ Resumes are read in the browser: only the extracted text and the file name are s
 
 ## Scripts
 
-| Command                           | What it does                                                                              |
-| --------------------------------- | ----------------------------------------------------------------------------------------- |
-| `npm run dev`                     | Start the dev server                                                                      |
-| `npm run build`                   | Production build                                                                          |
-| `npm run lint`                    | ESLint                                                                                    |
-| `npm run typecheck`               | TypeScript check                                                                          |
-| `npm run format` / `format:check` | Prettier write / check                                                                    |
-| `npm test`                        | Unit tests (Vitest)                                                                       |
-| `npm run test:e2e`                | End-to-end tests (Playwright; builds the app into `.next-e2e` and serves it on port 3100) |
-| `npm run check`                   | Lint, typecheck, format check and unit tests                                              |
+| Command                           | What it does                                                                                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Start the dev server                                                                                                                            |
+| `npm run build`                   | Production build                                                                                                                                |
+| `npm run lint`                    | ESLint                                                                                                                                          |
+| `npm run typecheck`               | TypeScript check                                                                                                                                |
+| `npm run format` / `format:check` | Prettier write / check                                                                                                                          |
+| `npm test`                        | Unit tests (Vitest)                                                                                                                             |
+| `npm run test:e2e`                | End-to-end tests (Playwright; builds the app and serves it on ports 3100 and 3101, with a fake Claude API on port 3199, so no credits are used) |
+| `npm run check`                   | Lint, typecheck, format check and unit tests                                                                                                    |
 
 First-time Playwright setup: `npx playwright install chromium`.
 
@@ -46,15 +46,15 @@ First-time Playwright setup: `npx playwright install chromium`.
 
 See [.env.example](.env.example). In production, set them in Netlify under **Site configuration → Environment variables**.
 
-| Name                    | Secret | Purpose                                                                             |
-| ----------------------- | ------ | ----------------------------------------------------------------------------------- |
-| `APP_PASSWORD`          | yes    | Login password. Optional: empty means no login (open to anyone)                     |
-| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 characters). Optional: generated and stored if empty |
-| `ANTHROPIC_API_KEY`     | yes    | Claude API                                                                          |
-| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API                                                                 |
-| `DAILY_DRAFT_LIMIT`     | no     | New drafts per IP per 24 h (default 3)                                              |
-| `STORAGE_DRIVER`        | no     | Optional. Default: `file` locally, `blobs` on Netlify. `memory` is for tests        |
-| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`                                      |
+| Name                    | Secret | Purpose                                                                                    |
+| ----------------------- | ------ | ------------------------------------------------------------------------------------------ |
+| `APP_PASSWORD`          | yes    | Login password. Optional: empty means no login (open to anyone)                            |
+| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 characters). Optional: generated and stored if empty        |
+| `ANTHROPIC_API_KEY`     | yes    | Claude API                                                                                 |
+| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API                                                                        |
+| `DAILY_DRAFT_LIMIT`     | no     | New drafts per IP per rolling 24 h (default 3). Revisions, edits and downloads don't count |
+| `STORAGE_DRIVER`        | no     | Optional. Default: `file` locally, `blobs` on Netlify. `memory` is for tests               |
+| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`                                             |
 
 ## Deploying to Netlify
 

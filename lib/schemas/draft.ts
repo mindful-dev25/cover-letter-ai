@@ -1,0 +1,127 @@
+import { z } from "zod";
+
+/** Options shared by the browser and the server (FR-13, CL-2). */
+export const OUTPUT_TYPES = ["cover_letter", "email"] as const;
+export type OutputType = (typeof OUTPUT_TYPES)[number];
+export const OUTPUT_TYPE_LABELS: Record<OutputType, string> = {
+  cover_letter: "Cover letter",
+  email: "Email",
+};
+
+export const CLAUDE_MODELS = [
+  { id: "claude-opus-5-5", label: "Opus 5.5" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+] as const;
+export type ClaudeModel = (typeof CLAUDE_MODELS)[number]["id"];
+export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-5";
+const modelIds = CLAUDE_MODELS.map((m) => m.id) as [ClaudeModel, ...ClaudeModel[]];
+
+export const READABILITY_LEVELS = [
+  "High School",
+  "University",
+  "Doctorate",
+  "Journalist",
+  "Marketing",
+] as const;
+export const HUMANIZER_STRENGTHS = ["Quality", "Balanced", "More Human"] as const;
+export const HUMANIZER_MODELS = ["v2", "v11", "v11sr"] as const;
+
+export const HumanizeSettingsSchema = z.strictObject({
+  enabled: z.boolean(),
+  readability: z.enum(READABILITY_LEVELS),
+  strength: z.enum(HUMANIZER_STRENGTHS),
+  model: z.enum(HUMANIZER_MODELS),
+});
+export type HumanizeSettings = z.infer<typeof HumanizeSettingsSchema>;
+export const DEFAULT_HUMANIZE: HumanizeSettings = {
+  enabled: false,
+  readability: "University",
+  strength: "Balanced",
+  model: "v11",
+};
+
+export const JOB_DESCRIPTION_LIMITS = { min: 100, max: 20_000 } as const;
+
+/** Body of `POST /api/generate` (FR-13). */
+export const GenerateRequestSchema = z.strictObject({
+  resumeId: z.uuid("Pick a resume."),
+  jobDescription: z
+    .string()
+    .trim()
+    .min(
+      JOB_DESCRIPTION_LIMITS.min,
+      `Paste the full job description (at least ${JOB_DESCRIPTION_LIMITS.min} characters).`,
+    )
+    .max(
+      JOB_DESCRIPTION_LIMITS.max,
+      `The job description is too long (over ${JOB_DESCRIPTION_LIMITS.max.toLocaleString("en-US")} characters).`,
+    ),
+  outputType: z.enum(OUTPUT_TYPES),
+  model: z.enum(modelIds),
+  humanize: HumanizeSettingsSchema,
+});
+export type GenerateRequest = z.infer<typeof GenerateRequestSchema>;
+
+const isoDate = z.iso.datetime();
+const nullableText = z.string().nullable();
+
+export const VERSION_KINDS = ["generated", "humanized", "revised", "edited", "restored"] as const;
+
+/** One saved state of a draft (requirements §6). `body` is the 2–3 sentences only. */
+export const DraftVersionSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(VERSION_KINDS),
+  subject: nullableText,
+  body: z.string(),
+  fullText: z.string(),
+  feedback: nullableText,
+  undetectableDocumentId: nullableText,
+  createdAt: isoDate,
+});
+export type DraftVersion = z.infer<typeof DraftVersionSchema>;
+
+export const DraftSchema = z.object({
+  id: z.uuid(),
+  resumeId: z.uuid().nullable(),
+  resumeLabel: z.string(),
+  applicantName: z.string(),
+  portfolioUrl: z.string(),
+  jobDescription: z.string(),
+  company: nullableText,
+  role: nullableText,
+  contactName: nullableText,
+  outputType: z.enum(OUTPUT_TYPES),
+  model: z.string(),
+  humanize: HumanizeSettingsSchema,
+  currentVersionId: z.uuid(),
+  versions: z.array(DraftVersionSchema).min(1),
+  createdAt: isoDate,
+  updatedAt: isoDate,
+});
+export type Draft = z.infer<typeof DraftSchema>;
+
+/** One entry of the `_index` record that History reads (requirements §6). */
+export const DraftSummarySchema = DraftSchema.pick({
+  id: true,
+  resumeId: true,
+  company: true,
+  role: true,
+  outputType: true,
+  resumeLabel: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type DraftSummary = z.infer<typeof DraftSummarySchema>;
+
+export function currentVersion(draft: Draft): DraftVersion {
+  return draft.versions.find((v) => v.id === draft.currentVersionId) ?? draft.versions.at(-1)!;
+}
+
+/** `GET /api/usage` and the `usage` part of a generate response (FR-46). */
+export type UsageStatus = {
+  limit: number;
+  remaining: number;
+  /** When the next slot frees up; null while drafts are left. */
+  nextAvailableAt: string | null;
+};

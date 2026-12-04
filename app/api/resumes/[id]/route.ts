@@ -1,5 +1,6 @@
 import { jsonError } from "@/lib/http/errors";
 import { isUuid, parseJsonBody, requireAuth } from "@/lib/http/route";
+import { createDraftRepo } from "@/lib/repos/drafts";
 import { createResumeRepo } from "@/lib/repos/resumes";
 import { ResumeUpdateSchema } from "@/lib/schemas/resume";
 
@@ -32,5 +33,8 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/resumes/[
   if (denied) return denied;
   const { id } = await ctx.params;
   const deleted = isUuid(id) && (await createResumeRepo().delete(id));
-  return deleted ? new Response(null, { status: 204 }) : notFound();
+  if (!deleted) return notFound();
+  // Past drafts keep their copies of the name and URL; only the link is cleared.
+  await createDraftRepo().detachResume(id);
+  return new Response(null, { status: 204 });
 }

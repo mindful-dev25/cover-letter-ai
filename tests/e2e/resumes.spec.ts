@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { loginFromScratch, useUniqueIp } from "./helpers";
+import { loginFromScratch, resetTestData, useUniqueIp } from "./helpers";
 
 const fixture = (name: string) => path.join(__dirname, "..", "fixtures", name);
 const RESUME_KEYS = [
@@ -42,7 +42,7 @@ test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
   await loginFromScratch(page);
   // The e2e servers keep data in memory; start each test with no resumes.
-  expect((await page.request.post("/api/test/reset")).status()).toBe(204);
+  await resetTestData(page);
   await page.getByRole("link", { name: "Resumes" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Resumes" })).toBeVisible();
   await expect(page.getByText("No resumes yet. Upload a PDF to get started.")).toBeVisible();

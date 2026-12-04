@@ -149,22 +149,23 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - **Tests:** unit tests for text cleanup, the repo, the schema (URL validation, required fields) and the API handlers. E2E: upload 3 fixture PDFs at once → 3 resumes; a scanned PDF shows an error and isn't saved; edit; delete; duplicate dialog; the stored record has only text and file name (FR-6, acceptance 1 and 9).
 
 ### Phase 3 — Generation with Claude and the daily limit (FR-13 – FR-20, FR-44 – FR-50, CL-1 – CL-7)
-- `lib/letter/templates.ts`: `buildEmail()`, `buildCoverLetter()`, `greetingName()` (contact's first name → "Hiring Team" / "Hiring Manager"), portfolio line `You can see my work at <url>.`, sign-off. `fileName.ts` for FR-36.
+- `lib/letter/templates.ts`: `greeting()` (email: contact's first name or "Hiring Team"; cover letter: contact's name or "Hiring Manager"), `portfolioLine()` (`You can see my work at <url>.`), `signOff()`, `assembleLetter()`. A version's `fullText` is the letter without the email subject, which has its own field. `fileName.ts` (FR-36) moves to Phase 6 with the PDF export.
 - `lib/claude/`:
-  - `client.ts`: one Anthropic client; models `claude-opus-5-5` (default), `claude-sonnet-5-5`, `claude-haiku-5-5`.
-  - `outputSchema.ts`: JSON schema `{ subject, body, company, role, contact_name }` for `output_config.format`.
-  - `prompts.ts`: system prompt with the CL-5 rules; resume and job description in delimited tags, marked as data. Separate instructions for email and cover letter; the subject is requested only for emails.
-  - `generate.ts`: `messages.create` with `output_config: { effort: "low", format }` and enough `max_tokens` (~4000) for adaptive thinking. Check `stop_reason` (`refusal`, `max_tokens`) before parsing. Validate the parsed JSON with Zod; also check the body is 2–3 sentences and contains no greeting, sign-off or URL. If that check fails, retry once and then return an error.
-  - Server-side refusal fallback for Opus 5.5 / Sonnet 5.5 (CL-6). Confirm the exact SDK call shape against the current SDK docs when building, including whether it works together with structured output.
-  - Typed SDK errors mapped to user messages (CL-7).
-- `lib/limits/dailyLimit.ts` + `lib/repos/usage.ts`: `check(ip)` returns `{ remaining, nextAvailableAt }`; `record(ip)` appends a timestamp and drops entries older than 24 h. The limit comes from `DAILY_DRAFT_LIMIT`.
-- `POST /api/generate`: validate → `check(ip)`, return 429 if over (FR-47) → load the resume → call Claude → assemble → save the draft with its `generated` version and update `_index` → `record(ip)` only after success (FR-45) → return the draft and remaining count.
-- `GET /api/usage`: remaining count and next free time for the caller.
-- UI Generator (left panel): resume select, job description textarea with a character counter, output type radio, model select, humanizer switch with its three selects (FR-13), last-used settings saved in `localStorage` with try/catch (FR-14). `LimitBadge` shows "N of 3 drafts left today", and the Generate button is disabled at 0 with "Next draft available at …" (FR-46). The button is also disabled while a request is running (FR-50).
+  - `client.ts`: one Anthropic client (`@anthropic-ai/sdk` 1.17), `baseURL` always passed explicitly, `maxRetries: 1`.
+  - `output.ts`: JSON schema `{ subject, body, company, role, contact_name }` for `output_config.format`, the Zod check, and the format check (2–3 sentences, no greeting, sign-off, URL or portfolio line; email subject under 80 characters).
+  - `prompts.ts`: system prompt with the CL-5 rules, one per output type; resume and job description in `<resume>` / `<job_description>` tags, marked as data.
+  - `generate.ts`: `client.beta.messages.create` with `output_config: { effort: "low", format }`, `max_tokens` 4000, no `thinking` (adaptive is the default) and no `temperature`. Checks `stop_reason` (`refusal`, `max_tokens`) before parsing. If the format check fails, retries once with the problems listed, but only with at least 15 s left of a 50 s budget (Netlify's limit is 60 s).
+  - Refusal fallback (CL-6): Opus 5.5 and Sonnet 5.5 send `fallbacks: "default"` with the `server-side-fallback-2026-07-01` beta. Haiku 5.5 has no server-side fallback, so it sends neither.
+  - `errors.ts`: typed SDK errors mapped to user messages (CL-7). Claude's own rate limit answers 503, so the browser never confuses it with the app's daily limit (429).
+- `lib/limits/dailyLimit.ts`: `check(ip)` and `record(ip)` return `{ limit, remaining, nextAvailableAt }`; one `usage` record per IP; entries older than 24 h are dropped on write. The limit comes from `DAILY_DRAFT_LIMIT` (0–1000, default 3).
+- `lib/repos/drafts.ts`: `get`, `save` (record + `_index`), `list`, `delete`, `detachResume`. The index entries also hold `resumeId`, so deleting a resume can find its drafts without reading them all; deleting a resume now unlinks its drafts (FR-11).
+- `POST /api/generate`: validate → `check(ip)`, 429 with `Retry-After` if over (FR-47) → load the resume → Claude → assemble → save the draft → `record(ip)` only after success (FR-45) → `{ draft, usage }`.
+- `GET /api/usage` and `GET /api/drafts/[id]`.
+- UI Generator (left panel): resume, job description with a character counter, output type, model, humanizer switch with its three options (FR-13). Dropdowns are native `<select>` elements (accessible and phone-friendly). Output type, model, humanizer options and the last resume are saved in `localStorage` (FR-14). `LimitBadge` shows "N of 3 drafts left today"; at 0 the Generate button is disabled and the badge shows "Next draft available tomorrow at 3:42 PM" (FR-46). Errors keep the inputs and offer **Try again** (NFR-6). The humanizer options are saved with the draft but do nothing until Phase 4.
 - UI Generator (right panel): subject (emails) and letter text, read-only for now.
 - **Tests:**
-  - Unit: templates (both types, with and without contact name, URL line exact text), file names, prompt builder, output validation (2–3 sentences, rejects greetings/URLs), the daily limit (rolling window, slot frees after exactly 24 h, failed generate doesn't count, `unknown` IP), stop-reason handling with a mocked SDK.
-  - E2E (mock server): email format (subject, "Hi …,", URL line, "Thank you," + name); cover letter format; 4th generate from one IP → 429 message, no request reaches the mock Claude; a different IP header is unaffected (acceptance 2, 3, 10, 11).
+  - Unit: templates, output checks and sentence counting, prompts, the daily limit (rolling window, slot frees after exactly 24 h, IPv6, `unknown`), the drafts repo, `generateLetter` with a stubbed SDK (request shape, fallback only for Opus/Sonnet, retry, refusal, `max_tokens`, error mapping), and the API routes (429 without a Claude call, failed generate doesn't count, resume delete keeps drafts).
+  - E2E with `tests/e2e/mock-server.ts` (a fake Messages API on port 3199 that records requests and can queue refusals or errors): email format, cover letter format, the limit (4th → 429, no Claude request, another IP unaffected), retry after a refusal, input checks, remembered settings (acceptance 2, 3, 10, 11).
 
 ### Phase 4 — Humanizer (FR-21 – FR-27)
 - `lib/undetectable/client.ts`: `submit`, `getDocument`, `getCredits`, using the `apikey` header and `UNDETECTABLE_BASE_URL`. Maps 401 / 402 / "Insufficient credits" / 429 / 5xx to typed errors.
@@ -212,7 +213,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 
 - **Unit (Vitest):** pure logic and server modules with the memory store and mocked HTTP: templates, file names, prompts, output validation, daily limit, login rate limit, session, storage contract, Undetectable client, body extraction.
 - **End-to-end (Playwright):**
-  - `webServer` starts the mock server (`tests/e2e/mock-server.ts`) and a production build (`scripts/e2e-server.mjs`) with `STORAGE_DRIVER=memory`, `CLAUDE_API_BASE_URL` and `UNDETECTABLE_BASE_URL` pointing at the mock, and `DAILY_DRAFT_LIMIT=3`.
+  - `webServer` starts the mock server (`tests/e2e/mock-server.ts`, run directly by Node, which strips the types) and a production build (`scripts/e2e-server.mjs`) with `STORAGE_DRIVER=memory`, `CLAUDE_API_BASE_URL` and `UNDETECTABLE_BASE_URL` pointing at the mock, and `DAILY_DRAFT_LIMIT=3`.
   - The mock server returns canned Claude responses (structured JSON in the Messages API shape) and simulates Undetectable's submit → pending → done, plus error modes picked per test via a control endpoint.
   - Tests simulate different IPs by sending `x-nf-client-connection-ip`.
   - Storage is reset between tests through `POST /api/test/reset`, which exists only when `STORAGE_DRIVER=memory` and `ALLOW_TEST_SETTINGS=1`.

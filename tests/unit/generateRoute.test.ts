@@ -1,0 +1,148 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as draftRoute from "@/app/api/drafts/[id]/route";
+import * as generateRoute from "@/app/api/generate/route";
+import * as resumeRoute from "@/app/api/resumes/[id]/route";
+import * as usageRoute from "@/app/api/usage/route";
+import { createResumeRepo } from "@/lib/repos/resumes";
+import { DEFAULT_HUMANIZE } from "@/lib/schemas/draft";
+import { resetMemoryStores } from "@/lib/storage/memoryStore";
+
+const create = vi.fn();
+vi.mock("@/lib/claude/client", () => ({
+  getClaudeClient: () => ({ beta: { messages: { create } } }),
+}));
+vi.mock("next/server", async (original) => ({
+  ...(await original<typeof import("next/server")>()),
+  connection: async () => {},
+}));
+
+const claudeReply = {
+  stop_reason: "end_turn",
+  content: [
+    {
+      type: "text",
+      text: JSON.stringify({
+        subject: "Application for Frontend Engineer – Acme",
+        body: "I led the rebuild of Brightpath's dashboard in React. It cut load time by 40%.",
+        company: "Acme",
+        role: "Frontend Engineer",
+        contact_name: "",
+      }),
+    },
+  ],
+};
+
+const JD = "Acme is hiring a Frontend Engineer to build accessible React interfaces. ".repeat(3);
+let resumeId: string;
+
+beforeEach(async () => {
+  resetMemoryStores();
+  create.mockReset().mockResolvedValue(claudeReply);
+  vi.stubEnv("STORAGE_DRIVER", "memory");
+  vi.stubEnv("APP_PASSWORD", "");
+  vi.stubEnv("DAILY_DRAFT_LIMIT", "3");
+  const resume = await createResumeRepo().create({
+    label: "Frontend",
+    fileName: "frontend.pdf",
+    extractedText: "Alex Example. Senior Frontend Engineer at Brightpath Labs since 2021.",
+    applicantName: "Alex Example",
+    portfolioUrl: "https://alex.example.com",
+  });
+  resumeId = resume.id;
+});
+afterEach(() => vi.unstubAllEnvs());
+
+function generate(ip: string, body: Record<string, unknown> = {}) {
+  return generateRoute.POST(
+    new Request("http://localhost/api/generate", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-nf-client-connection-ip": ip },
+      body: JSON.stringify({
+        resumeId,
+        jobDescription: JD,
+        outputType: "email",
+        model: "claude-opus-5-5",
+        humanize: DEFAULT_HUMANIZE,
+        ...body,
+      }),
+    }),
+  );
+}
+const usage = async (ip: string) =>
+  (
+    await usageRoute.GET(
+      new Request("http://localhost/api/usage", { headers: { "x-nf-client-connection-ip": ip } }),
+    )
+  ).json();
+
+describe("POST /api/generate", () => {
+  it("creates a draft with the assembled email (FR-17, acceptance 2)", async () => {
+    const response = await generate("1.1.1.1");
+    expect(response.status).toBe(201);
+    const { draft, usage: after } = await response.json();
+    expect(after).toEqual({ limit: 3, remaining: 2, nextAvailableAt: null });
+    expect(draft).toMatchObject({
+      resumeId,
+      applicantName: "Alex Example",
+      company: "Acme",
+      role: "Frontend Engineer",
+      contactName: null,
+      versions: [{ kind: "generated", subject: "Application for Frontend Engineer – Acme" }],
+    });
+    expect(draft.versions[0].fullText).toBe(
+      "Hi Hiring Team,\n\nI led the rebuild of Brightpath's dashboard in React. It cut load time by 40%.\n\nYou can see my work at https://alex.example.com.\n\nThank you,\nAlex Example",
+    );
+    const stored = await draftRoute.GET(new Request("http://x"), {
+      params: Promise.resolve({ id: draft.id }),
+    });
+    expect((await stored.json()).draft).toEqual(draft);
+  });
+
+  it("refuses the 4th draft per IP without calling Claude (FR-47, acceptance 11)", async () => {
+    for (let i = 0; i < 3; i++) expect((await generate("2.2.2.2")).status).toBe(201);
+    create.mockClear();
+    const refused = await generate("2.2.2.2");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toMatch(/^\d+$/);
+    expect(await refused.json()).toMatchObject({
+      error: "daily_limit_reached",
+      limit: 3,
+      remaining: 0,
+      nextAvailableAt: expect.any(String),
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect((await generate("3.3.3.3")).status).toBe(201);
+    expect((await usage("2.2.2.2")).remaining).toBe(0);
+  });
+
+  it("doesn't use a slot when Claude fails (FR-45)", async () => {
+    create.mockResolvedValueOnce({ stop_reason: "refusal", content: [] });
+    const response = await generate("4.4.4.4");
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toBe("refusal");
+    expect((await usage("4.4.4.4")).remaining).toBe(3);
+  });
+
+  it("validates input and the resume (NFR-5)", async () => {
+    expect((await generate("5.5.5.5", { jobDescription: "too short" })).status).toBe(400);
+    expect((await generate("5.5.5.5", { model: "gpt-4" })).status).toBe(400);
+    expect((await generate("5.5.5.5", { resumeId: crypto.randomUUID() })).status).toBe(404);
+    expect(create).not.toHaveBeenCalled();
+    expect((await usage("5.5.5.5")).remaining).toBe(3);
+  });
+
+  it("keeps drafts when their resume is deleted (FR-11)", async () => {
+    const { draft } = await (await generate("6.6.6.6")).json();
+    const ctx = { params: Promise.resolve({ id: resumeId }) };
+    expect((await resumeRoute.DELETE(new Request("http://x"), ctx)).status).toBe(204);
+    const stored = await draftRoute.GET(new Request("http://x"), {
+      params: Promise.resolve({ id: draft.id }),
+    });
+    expect((await stored.json()).draft).toMatchObject({
+      resumeId: null,
+      applicantName: "Alex Example",
+      portfolioUrl: "https://alex.example.com",
+    });
+  });
+});

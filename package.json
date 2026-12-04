@@ -17,6 +17,7 @@
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@base-ui/react": "^1.9.0",
     "@netlify/blobs": "^11.1.12",
     "class-variance-authority": "^0.7.1",

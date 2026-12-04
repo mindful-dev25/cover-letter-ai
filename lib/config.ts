@@ -74,6 +74,29 @@ export function getSessionSecretFromEnv(): string | null {
 }
 
 /** `npm run test:e2e` sets this; it allows test-only settings in a production build. */
+/** New drafts allowed per IP per rolling 24 hours (FR-44). `DAILY_DRAFT_LIMIT`, default 3. */
+export function getDailyDraftLimit(): number {
+  const raw = process.env.DAILY_DRAFT_LIMIT?.trim();
+  if (!raw) return 3;
+  const limit = Number(raw);
+  if (!Number.isInteger(limit) || limit < 0 || limit > 1000) {
+    throw new ConfigError("DAILY_DRAFT_LIMIT must be a whole number from 0 to 1000.");
+  }
+  return limit;
+}
+
+export const DEFAULT_CLAUDE_API_BASE_URL = "https://api.anthropic.com";
+
+/** The Claude API address. Always explicit, so the SDK never picks up ANTHROPIC_BASE_URL. */
+export function getClaudeApiBaseUrl(): string {
+  return process.env.CLAUDE_API_BASE_URL?.trim() || DEFAULT_CLAUDE_API_BASE_URL;
+}
+
+/** `ANTHROPIC_API_KEY`, or null when it is not set. */
+export function getAnthropicApiKey(): string | null {
+  return process.env.ANTHROPIC_API_KEY?.trim() || null;
+}
+
 export function areTestSettingsAllowed(): boolean {
   return process.env.ALLOW_TEST_SETTINGS === "1";
 }

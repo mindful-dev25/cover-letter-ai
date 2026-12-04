@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { TEST_PASSWORD } from "./tests/e2e/testEnv";
+import { MOCK_PORT, MOCK_URL, TEST_ANTHROPIC_KEY, TEST_PASSWORD } from "./tests/e2e/testEnv";
 
 // Two servers: one with a password (most tests) and one without (login turned off).
 const PORT = 3100;
@@ -11,6 +11,9 @@ const sharedEnv = {
   DAILY_DRAFT_LIMIT: "3",
   // SESSION_SECRET is left unset on purpose: the app generates and stores one.
   SESSION_SECRET: "",
+  // Claude calls go to the local mock server, never the real API.
+  CLAUDE_API_BASE_URL: MOCK_URL,
+  ANTHROPIC_API_KEY: TEST_ANTHROPIC_KEY,
 };
 
 export default defineConfig({
@@ -34,6 +37,12 @@ export default defineConfig({
     },
   ],
   webServer: [
+    {
+      command: `node tests/e2e/mock-server.ts ${MOCK_PORT}`,
+      url: `${MOCK_URL}/__mock/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     {
       command: `node scripts/e2e-server.mjs ${PORT}`,
       url: `http://localhost:${PORT}/login`,
