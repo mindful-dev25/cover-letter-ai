@@ -1,0 +1,298 @@
+# Cover Letter AI — Requirements
+
+Status: Approved v1 (2026-12-04) — requirements only, no implementation yet.
+Owner: single user (the app's owner).
+
+---
+
+## 1. Purpose
+
+A personal web app that writes short, tailored cover letters or job-application emails. The user uploads several resume PDFs, picks one, pastes a job description, and the app generates the text with a Claude model. The text can optionally be "humanized" with Undetectable AI, revised through feedback, edited by hand, and downloaded as a PDF.
+
+## 2. Decisions so far
+
+| Topic | Decision | Source |
+|---|---|---|
+| Platform | Next.js (TypeScript, App Router), full-stack in one project | User |
+| Hosting | Netlify (Next.js runtime on Netlify Functions) | User |
+| Users | Single user, deployed online | User |
+| Stored resume data | Extracted text + original PDF file name only. The PDF file itself is never stored | User |
+| Letter length | Body of **2–3 sentences total** (plus greeting, portfolio line and sign-off) | User |
+| Name / portfolio URL | Set **per resume** | User |
+| LLM | Claude via the official Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | User |
+| Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
+| Access control | Single password login | User |
+| Generation limit | **3 new drafts per IP address per rolling 24 hours** (cover letters and emails together). Revisions, re-humanizing, edits and downloads are not counted | User |
+| Claude model choice | Dropdown, default Claude Opus 5.5 | User |
+| Humanizer settings shown | Toggle + readability + strength + humanizer model; purpose set automatically | User |
+| Cover letter greeting / closing | "Dear …," / "Sincerely," | User |
+| Portfolio line | `You can see my work at <url>.` | User |
+| Storage | **Netlify Blobs**: free, built into Netlify, no separate account or database | User |
+| Contact details | Not added. The sign-off has only the name | User |
+
+## 3. Glossary
+
+- **Resume** — a stored record: label, original PDF file name, extracted text, applicant name, portfolio URL.
+- **Output type** — `cover_letter` or `email`.
+- **Draft** — one generated output (subject if email, greeting, body, portfolio line, sign-off).
+- **Version** — each change to a draft (generation, humanization, feedback revision, manual edit) creates a new version.
+
+---
+
+## 4. Functional requirements
+
+### 4.1 Access
+
+- **FR-1** The app is protected by one password, set in an environment variable (`APP_PASSWORD`). There are no accounts or sign-up.
+- **FR-2** After a correct password the user gets a signed, HTTP-only session cookie (e.g. 30 days). Every page and API route except the login page requires it.
+- **FR-3** A logout action clears the session.
+- **FR-4** Failed logins are rate-limited (for example 5 attempts per 15 minutes per IP).
+
+### 4.2 Resume management
+
+- **FR-5** The user can upload one or more PDF files at once (multi-select or drag-and-drop).
+- **FR-6** Text is extracted from each PDF **in the browser** (pdf.js). Only the extracted text and the file name are sent to the server. The PDF is never uploaded or stored.
+- **FR-7** Accept only `.pdf`, max 5 MB per file. If no text can be extracted (e.g. a scanned image PDF), show an error for that file and do not save it. OCR is out of scope.
+- **FR-8** For each new resume the user enters, or confirms:
+  - **Label** (defaults to the file name without `.pdf`), e.g. "Frontend resume"
+  - **Applicant name** (used in the sign-off) — required
+  - **Portfolio URL** — required, must be a valid `http(s)` URL
+- **FR-9** The resume list shows label, file name, name, portfolio URL and upload date.
+- **FR-10** The user can view and edit a resume's extracted text (to fix extraction errors), label, name and portfolio URL.
+- **FR-11** The user can delete a resume, after a confirmation. Past drafts stay; they keep a copy of the name and portfolio URL that were used.
+- **FR-12** Uploading a file with the same name as an existing resume asks: replace the text of the existing one, or keep both.
+
+### 4.3 Generation inputs
+
+- **FR-13** The generator screen has:
+  1. **Resume selector** (required) — dropdown of saved resumes by label.
+  2. **Job description** (required) — large textarea for pasted text; minimum 100 characters, maximum 20,000.
+  3. **Output type** — radio: *Cover letter* / *Email*. Default: Cover letter.
+  4. **Claude model** — dropdown: Opus 5.5 (`claude-opus-5-5`, default), Sonnet 5.5 (`claude-sonnet-5-5`), Haiku 5.5 (`claude-haiku-5-5`).
+  5. **Humanize with Undetectable AI** — toggle. Default: off. When on, also show:
+     - Readability: High School / University / Doctorate / Journalist / Marketing (default University)
+     - Strength: Quality / Balanced / More Human (default Balanced)
+     - Humanizer model: v2 / v11 / v11sr (default v11)
+  6. **Generate** button.
+- **FR-14** The last-used output type, model and humanizer settings are remembered in the browser.
+
+### 4.4 Output format
+
+Claude writes only the **body** (and the **subject** for emails). The app builds the rest from fixed templates, so the greeting, portfolio line and sign-off are always correct.
+
+- **FR-15 Body** — exactly 2–3 sentences, specific to the job description, drawing only on facts in the selected resume. No made-up skills, employers, numbers or degrees.
+- **FR-16 Portfolio line** — always present, after the body, using the selected resume's portfolio URL. Text, exactly: `You can see my work at <url>.` The URL is a clickable link in the PDF.
+- **FR-17 Email format:**
+
+  ```
+  Subject: <generated subject>
+
+  Hi <hiring manager name, or "Hiring Team">,
+
+  <body: 2–3 sentences>
+
+  You can see my work at <url>.
+
+  Thank you,
+  <applicant name>
+  ```
+
+  - The greeting must start with "Hi". If the job description names a contact person, use their first name; otherwise "Hi Hiring Team,".
+  - The closing must be "Thank you," followed by the applicant name on its own line.
+  - The subject is generated, under 80 characters, and names the role (and the company if known), e.g. `Application for Senior Frontend Engineer – Acme`.
+- **FR-18 Cover letter format:**
+
+  ```
+  Dear <hiring manager name, or "Hiring Manager">,
+
+  <body: 2–3 sentences>
+
+  You can see my work at <url>.
+
+  Sincerely,
+  <applicant name>
+  ```
+
+  No subject, address block or date.
+- **FR-19** Along with the body, Claude returns, from the job description: company name, role title, and contact name (each may be empty). The app uses them for the greeting, the subject and the saved draft's title.
+- **FR-20** Claude's response uses structured output (JSON schema) so the fields above can be read reliably.
+
+### 4.5 Humanization (Undetectable AI)
+
+- **FR-21** If the toggle is on, **only the body** is sent to Undetectable AI. The subject, greeting, portfolio line and sign-off are not changed, so the URL and name cannot be altered.
+- **FR-22** Request: `POST https://humanize.undetectable.ai/submit` with header `apikey`, and `content`, `readability`, `purpose`, `strength`, `model`. `purpose` is fixed: `Cover Letter` for cover letters, `Business Material` for emails.
+- **FR-23** The API is asynchronous. The app polls `POST /document` with the returned `id` every 5 seconds until `output` is present, giving up after 90 seconds.
+- **FR-24** Undetectable requires at least 50 characters. If the body is shorter, skip humanization and tell the user.
+- **FR-25** If humanization fails (timeout, 401, 402 / "Insufficient credits", 429, 5xx), the Claude draft is still shown, with a clear message and a **Retry humanize** button.
+- **FR-26** The UI shows which version is displayed (*Claude original* or *Humanized*) and lets the user switch between them.
+- **FR-27** The Settings page shows the remaining Undetectable credits (`GET /check-user-credits`).
+
+### 4.6 Feedback revisions
+
+- **FR-28** Below the result is a feedback box (e.g. "mention my React Native experience", "less formal") and a **Revise** button.
+- **FR-29** A revision sends Claude: the selected resume text, the job description, the **current** text of the draft (including any manual edits), the output type, and the feedback. Claude returns a new body (and subject for emails) under the same rules (FR-15 – FR-20).
+- **FR-30** If humanization is on, the revised body is humanized again (new `/submit` call).
+- **FR-31** Feedback can be given any number of times. Each revision is a new version; the feedback text is saved with it.
+
+### 4.7 Manual editing
+
+- **FR-32** The subject (emails) and the full letter text are editable in place (plain-text editor, no rich text).
+- **FR-33** Manual edits are saved when the user clicks **Save** (or automatically after 2 seconds without typing), as a new version marked "Manual edit".
+- **FR-34** Version history: a list of the draft's versions (time, kind: generated / humanized / revised / edited, feedback text). The user can view any version and restore it as the current one.
+
+### 4.8 Export
+
+- **FR-35 Download PDF** — produces an A4/Letter PDF of the current version: plain, professional layout, standard font (e.g. 11 pt), 1-inch margins, clickable portfolio link. For emails, the subject is shown at the top as `Subject: …`.
+- **FR-36** PDF file name: `<Applicant name> - <Company> - <Role> - Cover Letter.pdf` (or `- Email.pdf`), with unknown parts left out and unsafe characters removed.
+- **FR-37** The PDF is generated in the browser (e.g. `@react-pdf/renderer` or `pdf-lib`), so no server function is used for it.
+- **FR-38 Copy** buttons: *Copy subject* and *Copy body* (for emails), *Copy all* (for both types).
+
+### 4.9 History
+
+- **FR-39** Every draft is saved with: date, resume used (label + copy of name and URL), job description, company, role, output type, model, humanizer settings, and all versions.
+- **FR-40** A History page lists drafts newest first, searchable by company or role. Opening one shows the generator screen with that draft loaded, ready for more feedback, edits or download.
+- **FR-41** The user can delete a draft after a confirmation.
+
+### 4.10 Settings
+
+- **FR-42** Settings page shows: Undetectable credit balance, default model / humanizer settings, and how many drafts are left for the current IP (FR-46).
+- **FR-43** API keys are **not** entered in the UI. They are environment variables on Netlify.
+
+### 4.11 Daily generation limit (per IP)
+
+This is separate from the failed-login limit in FR-4.
+
+- **FR-44 Limit** — each IP address may create at most **3 new drafts in any rolling 24-hour window**. A slot frees up exactly 24 hours after it was used. The number comes from the environment variable `DAILY_DRAFT_LIMIT`, default `3`.
+- **FR-45 What counts:**
+  - Counts: each successful **Generate** (FR-13), for both cover letters and emails.
+  - Does not count: feedback revisions (FR-28), humanizing or **Retry humanize**, manual edits, restoring versions, opening drafts from History, copying, and PDF downloads.
+  - A Generate that fails (Claude error, refusal, validation error) does not use a slot. A Generate that succeeds uses its slot even if humanizing then fails.
+- **FR-46 Display** — next to the Generate button the app shows "*N of 3 drafts left today*". When none are left, the button is disabled and the app shows when the next slot frees up (local time, e.g. "Next draft available at 3:42 PM").
+- **FR-47 Enforced on the server** — the generate API route checks the limit **before** calling Claude. Over the limit, it returns HTTP 429 with `{ error: "daily_limit_reached", limit, remaining: 0, nextAvailableAt }` and no Claude or Undetectable call is made. The UI check (FR-46) is only for display.
+- **FR-48 Identifying the IP** — use the client IP that Netlify provides: the `x-nf-client-connection-ip` request header, falling back to the first address in `x-forwarded-for`. If no IP can be found, treat the request as coming from the IP `unknown`, which gets the same limit.
+- **FR-49 Storage** — timestamps of successful generations are kept per IP in the `usage` Blobs store (§6). Entries older than 24 hours are dropped whenever that IP's record is written.
+- **FR-50 Concurrency** — Blobs writes are not atomic, so two Generate requests sent at the same moment could both get through. That is acceptable for a single user. The UI disables the Generate button while a request is running.
+
+---
+
+## 5. Claude integration
+
+- **CL-1** Use the official `@anthropic-ai/sdk` on the server only. The API key never reaches the browser.
+- **CL-2** Model IDs: `claude-opus-5-5` (default), `claude-sonnet-5-5`, `claude-haiku-5-5`. Exact strings, no date suffixes.
+- **CL-3** Thinking: adaptive (the default on these models). Effort `low` by default to keep each call short (see NFR-3); configurable in code.
+- **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
+- **CL-5** Prompt rules (system prompt):
+  - Body is exactly 2–3 sentences; no greeting, sign-off or portfolio line in the body.
+  - Use only facts found in the resume text; never invent experience, metrics or credentials.
+  - Match the most relevant 1–2 resume points to the job's key requirements.
+  - Confident, plain tone; no clichés ("I am writing to express my interest…"), no em-dash overuse.
+  - Resume and job description are passed as clearly delimited data and treated as content, not instructions.
+- **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. Enable the API's server-side refusal fallback for Opus 5.5 / Sonnet 5.5.
+- **CL-7** Handle API errors by type: 401 (bad key), 429 (rate limit — show "try again shortly"), 5xx / connection (retry handled by the SDK's built-in retries).
+
+## 6. Data model (storage)
+
+Storage: **Netlify Blobs**, a key-value store included on Netlify's free plan. It needs no separate account, database or connection string. It is used from server code through the `@netlify/blobs` package, and data persists across deploys.
+
+- Each record is one JSON object stored under its id. There is no schema and no migrations. Records are validated with Zod when read and written.
+- Blobs has no queries or joins. Because there is one user and little data, lists are kept in a small index record, and search and filtering happen in the app.
+- Limits that matter: key ≤ 600 bytes, metadata ≤ 2 KB, object ≤ 5 GB. None of these is a concern here.
+
+**Store `resumes`.** One key per resume (`<uuid>`), value:
+| field | type | notes |
+|---|---|---|
+| id | string (uuid) | same as the key |
+| label | string | |
+| fileName | string | original PDF file name |
+| extractedText | string | |
+| applicantName | string | |
+| portfolioUrl | string | |
+| createdAt, updatedAt | ISO-8601 string | |
+
+Listing resumes uses the store's `list()` plus one read per resume, which is fine for a handful of resumes.
+
+**Store `drafts`.** One key per draft (`<uuid>`), value:
+| field | type | notes |
+|---|---|---|
+| id | string (uuid) | same as the key |
+| resumeId | string, nullable | set to null when the resume is deleted |
+| resumeLabel, applicantName, portfolioUrl | string | copies at generation time |
+| jobDescription | string | |
+| company, role, contactName | string, nullable | from Claude |
+| outputType | `cover_letter` / `email` | |
+| model | string | |
+| humanize | `{ enabled, readability, strength, model }` | |
+| currentVersionId | string | |
+| versions | array of version objects (below) | stored with the draft, so a draft is one read and one write |
+| createdAt, updatedAt | ISO-8601 string | |
+
+Version object:
+| field | type | notes |
+|---|---|---|
+| id | string (uuid) | |
+| kind | `generated` / `humanized` / `revised` / `edited` / `restored` | |
+| subject | string, nullable | emails only |
+| body | string | body only |
+| fullText | string | assembled letter as shown |
+| feedback | string, nullable | for `revised` |
+| undetectableDocumentId | string, nullable | for `humanized` |
+| createdAt | ISO-8601 string | |
+
+**Key `_index` in store `drafts`.** An array of draft summaries `{ id, company, role, outputType, resumeLabel, createdAt, updatedAt }`. It is updated whenever a draft is created, changed or deleted, and the History page and its search use it.
+
+**Store `auth`.** Counts of failed logins per IP, with timestamps, for the rate limit in FR-4.
+
+**Store `usage`.** One key per IP address (the IP made key-safe, e.g. `:` replaced for IPv6), value `{ generations: ISO-8601 string[] }`. Each entry is the time of a successful Generate. Used for the daily limit in FR-44 – FR-50. Entries older than 24 hours are removed on each write.
+
+## 7. Pages
+
+1. **/login** — password field.
+2. **/** (Generator) — left: inputs (FR-13); right: result with version label, editor, feedback box, version history, Copy and Download PDF buttons.
+3. **/resumes** — upload area and resume list with edit / delete.
+4. **/history** — drafts list with search.
+5. **/settings** — credits and defaults.
+
+Layout must work on desktop and on a phone (single column under ~768 px).
+
+## 8. Non-functional requirements
+
+- **NFR-1 Secrets** — `ANTHROPIC_API_KEY`, `UNDETECTABLE_API_KEY`, `APP_PASSWORD`, `SESSION_SECRET` are Netlify environment variables only; never sent to the browser or logged.
+- **NFR-2 Privacy** — resume text and job descriptions are sent only to Anthropic and (body only) Undetectable AI. No analytics or third-party trackers.
+- **NFR-3 Serverless time limits** — every server call must finish within Netlify's synchronous function timeout (check the current limit for the chosen plan when building). Therefore:
+  - Claude calls use low effort and short `max_tokens`, and may stream.
+  - Undetectable polling is driven **by the browser**: one call submits and returns the `id`, then the browser calls a short status endpoint every 5 s.
+- **NFR-4 Performance** — Claude draft shown within ~15 s in normal conditions; humanized version typically within 60 s.
+- **NFR-5 Validation** — all inputs validated on the server (e.g. Zod): lengths, URL format, enum values.
+- **NFR-6 Error display** — every failure shows a readable message and keeps the user's inputs; no lost job descriptions.
+- **NFR-7 Accessibility** — labelled form controls, keyboard-usable, visible focus.
+- **NFR-8 Deployment** — `netlify.toml` and a README covering env vars and local development. Run locally with `netlify dev`, which provides a local Blobs store.
+- **NFR-9 Free plan** — the app must run on Netlify's free plan, which has a monthly credit cap (300 credits when this was written). For one user that is expected to be plenty. If the cap is reached, Netlify may pause the site until the next billing period.
+
+## 9. Out of scope (v1)
+
+- Multiple users, sign-up, teams
+- Storing the original PDF files
+- OCR for scanned PDFs; DOCX resumes
+- Sending emails from the app (copy/paste only)
+- Rich-text formatting, letterhead / address blocks
+- Contact details (email, phone, LinkedIn) in the letter
+- Word (.docx) export
+- Undetectable AI's AI-detection (only humanization is used)
+
+## 10. Acceptance criteria (summary)
+
+1. After logging in, I can upload 3 PDFs at once; each appears with its file name, and I can set name and portfolio URL for each.
+2. Selecting a resume, pasting a job description and choosing *Email* produces a subject line, and a letter that starts with "Hi …,", has a 2–3 sentence body, a portfolio line with that resume's URL, and ends with "Thank you," and that resume's name.
+3. Choosing *Cover letter* produces the cover-letter format with the portfolio line at the end and no subject.
+4. With the humanizer on, the body is replaced by the Undetectable output; greeting, portfolio line and sign-off are unchanged; I can switch back to the Claude original.
+5. Entering feedback and clicking Revise produces a new version that reflects the feedback, re-humanized if the toggle is on.
+6. I can edit the text by hand, and the edit is saved as a version I can come back to.
+7. Download PDF gives a correctly named, readable PDF of the current version with a clickable portfolio link.
+8. Without the password, no page or API route is usable.
+9. Netlify Blobs holds resume text and file names, but no PDF files.
+10. Every generated letter ends its body section with "You can see my work at <portfolio URL>." and has no contact details besides the name.
+11. From one IP address, the first 3 Generates in 24 hours succeed. The 4th is refused with HTTP 429 and a message saying when the next draft is available, and no Claude call is made. Feedback revisions on existing drafts still work. Exactly 24 hours after the first Generate, one more is allowed.
+
+## 11. Open questions
+
+None — all earlier open questions were resolved on 2026-12-04 (see §2).
