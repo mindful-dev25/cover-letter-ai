@@ -1,0 +1,248 @@
+# Cover Letter AI — Implementation Plan
+
+Status: Draft v1 (2026-12-04). Based on [requirements.md](requirements.md) (approved v1). Nothing implemented yet.
+
+Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
+
+---
+
+## 1. Tech stack
+
+| Area | Choice | Notes |
+|---|---|---|
+| Framework | Next.js, latest stable (App Router), TypeScript `strict` | Netlify supports Next.js 13.5+; pin the exact version at setup |
+| Hosting | Netlify (free plan), Next.js adapter applied automatically | Route handlers run as Netlify Functions, **60 s** limit |
+| Package manager | npm | `package-lock.json` committed |
+| UI | Tailwind CSS + shadcn/ui | Components: Button, Input, Textarea, Select, RadioGroup, Switch, Dialog, AlertDialog, Toast (Sonner), Tabs, Card, Badge |
+| Forms / validation | Zod (shared client + server schemas), React Hook Form | NFR-5 |
+| Auth | `jose` (signed JWT in an HTTP-only cookie), Next.js middleware | FR-1 – FR-4 |
+| Storage | `@netlify/blobs` behind a small storage interface | §6 of requirements |
+| PDF text extraction | `pdfjs-dist` in the browser | FR-6 |
+| LLM | `@anthropic-ai/sdk` (server only) | CL-1 – CL-7 |
+| Humanizer | Undetectable AI REST API via `fetch` (server only) | FR-21 – FR-27 |
+| PDF export | `@react-pdf/renderer` in the browser | FR-35 – FR-37 |
+| Unit tests | Vitest | |
+| End-to-end tests | Playwright, with a local mock server for Claude and Undetectable AI | |
+| Lint / format | ESLint (Next config) + Prettier | |
+
+## 2. Key design decisions
+
+1. **REST route handlers, not Server Actions**, for every data change. They can return proper status codes (429 for the daily limit), are easy to test with Playwright, and keep validation in one place.
+2. **Storage behind an interface** (`lib/storage/`). Two implementations:
+   - `BlobsStore` (Netlify Blobs) for production and `netlify dev`.
+   - `MemoryStore` / `FileStore` for unit and end-to-end tests, selected with `STORAGE_DRIVER=memory|file`.
+   This keeps tests independent of Netlify and of a network connection.
+3. **Claude writes only the body and subject.** `lib/letter/templates.ts` assembles the greeting, the line "You can see my work at <url>." and the sign-off. These are pure functions and get thorough unit tests (FR-15 – FR-18).
+4. **External API base URLs come from env** (`ANTHROPIC_BASE_URL`, which the SDK supports, and `UNDETECTABLE_BASE_URL`). End-to-end tests point both at a local mock server, so the real client code is exercised without spending credits.
+5. **The browser drives Undetectable polling** (NFR-3): `POST /api/humanize` submits and returns an `id`, and the browser polls `GET /api/humanize/[id]` every 5 s for up to 90 s. Each call is well inside the 60 s function limit.
+6. **The Claude call is one non-streaming request.** The body is short, effort is `low`, and the 60 s limit leaves plenty of room. Add streaming only if timings show it's needed.
+7. **A draft is one Blobs record** containing its versions, plus an `_index` record for History (requirements §6).
+8. **Autosave doesn't flood the history:** while the newest version is an `edited` version from the current editing session, autosaves update it in place. A new `edited` version starts after any other kind of version.
+
+## 3. Project structure
+
+```
+cover-letter-ai/
+├─ app/
+│  ├─ (auth)/login/page.tsx
+│  ├─ (app)/layout.tsx              # nav: Generator, Resumes, History, Settings, Logout
+│  ├─ (app)/page.tsx                # Generator
+│  ├─ (app)/resumes/page.tsx
+│  ├─ (app)/history/page.tsx
+│  ├─ (app)/settings/page.tsx
+│  └─ api/
+│     ├─ auth/login/route.ts        # POST
+│     ├─ auth/logout/route.ts       # POST
+│     ├─ resumes/route.ts           # GET list, POST create
+│     ├─ resumes/[id]/route.ts      # GET, PATCH, DELETE
+│     ├─ generate/route.ts          # POST  (daily limit + Claude)
+│     ├─ drafts/route.ts            # GET index
+│     ├─ drafts/[id]/route.ts       # GET, DELETE
+│     ├─ drafts/[id]/revise/route.ts    # POST feedback revision
+│     ├─ drafts/[id]/versions/route.ts  # POST manual edit / restore
+│     ├─ humanize/route.ts          # POST submit
+│     ├─ humanize/[docId]/route.ts  # GET status (+ saves version when done)
+│     ├─ usage/route.ts             # GET remaining drafts for caller IP
+│     └─ undetectable/credits/route.ts  # GET
+├─ components/
+│  ├─ ui/                           # shadcn/ui generated
+│  ├─ resumes/ (UploadDropzone, ResumeForm, ResumeList, DuplicateDialog)
+│  ├─ generator/ (InputsPanel, ResultPanel, LetterEditor, FeedbackBox,
+│  │              VersionHistory, VersionToggle, LimitBadge, ExportButtons)
+│  └─ pdf/LetterDocument.tsx        # @react-pdf/renderer template
+├─ lib/
+│  ├─ auth/ (session.ts, password.ts, loginRateLimit.ts)
+│  ├─ storage/ (types.ts, blobsStore.ts, memoryStore.ts, fileStore.ts, index.ts)
+│  ├─ repos/ (resumes.ts, drafts.ts, usage.ts)
+│  ├─ schemas/ (resume.ts, draft.ts, generate.ts, humanize.ts)   # Zod
+│  ├─ claude/ (client.ts, prompts.ts, generate.ts, revise.ts, outputSchema.ts)
+│  ├─ undetectable/ (client.ts, options.ts)
+│  ├─ letter/ (templates.ts, fileName.ts)
+│  ├─ limits/dailyLimit.ts
+│  ├─ http/ (clientIp.ts, errors.ts)
+│  └─ pdf/extractText.ts            # browser-only pdf.js wrapper
+├─ middleware.ts                    # session check
+├─ tests/
+│  ├─ unit/…                        # Vitest
+│  ├─ e2e/…                         # Playwright specs
+│  ├─ e2e/mock-server.ts            # fake Anthropic + Undetectable APIs
+│  └─ fixtures/ (resume-1.pdf, resume-2.pdf, scanned.pdf, jd-*.txt)
+├─ netlify.toml
+├─ .env.example
+├─ playwright.config.ts
+├─ vitest.config.ts
+└─ README.md
+```
+
+## 4. Environment variables
+
+| Name | Used by | Secret | Notes |
+|---|---|---|---|
+| `APP_PASSWORD` | login | yes | |
+| `SESSION_SECRET` | jose signing | yes | ≥ 32 random bytes |
+| `ANTHROPIC_API_KEY` | Claude client | yes | |
+| `UNDETECTABLE_API_KEY` | humanizer | yes | |
+| `DAILY_DRAFT_LIMIT` | daily limit | no | default `3` |
+| `ANTHROPIC_BASE_URL` | tests only | no | points at the mock server in e2e |
+| `UNDETECTABLE_BASE_URL` | humanizer | no | default `https://humanize.undetectable.ai` |
+| `STORAGE_DRIVER` | storage | no | `blobs` (default), `memory`, `file` |
+
+Production safety: at startup, if Netlify's `CONTEXT` is `production`, refuse to run when `STORAGE_DRIVER` isn't `blobs` or when a mock base URL is set.
+
+---
+
+## 5. Phases
+
+Each phase ends with: unit tests passing, its Playwright specs passing, a manual check, one git commit, and (from Phase 1 on) a Netlify deploy preview.
+
+### Phase 0 — Project setup
+- `create-next-app` (TypeScript, App Router, ESLint, Tailwind); add Prettier.
+- `shadcn` init; add the components listed in §1.
+- Vitest + Testing Library; Playwright with `webServer` running `next dev` and `STORAGE_DRIVER=memory`.
+- `netlify.toml`, `.env.example`, README skeleton (local dev, env vars, deploy).
+- Create the Netlify site from the Git repo; set env vars; deploy a placeholder page.
+- **Done when:** `npm run lint`, `npm test`, `npm run test:e2e` all pass on an empty app, and the Netlify URL serves the placeholder.
+
+### Phase 1 — Storage layer and auth (FR-1 – FR-4, NFR-1)
+- `lib/storage`: interface `get / set / delete / list` per named store; Blobs, memory and file implementations; a shared contract test that runs against memory and file.
+- `lib/auth/session.ts`: create/verify a JWT (HS256, 30 days) in an `HttpOnly; Secure; SameSite=Lax` cookie.
+- `lib/auth/password.ts`: constant-time comparison (hash both values, then `timingSafeEqual`).
+- `lib/auth/loginRateLimit.ts`: 5 failed attempts per 15 min per IP, stored in the `auth` store.
+- `lib/http/clientIp.ts`: `x-nf-client-connection-ip`, then the first `x-forwarded-for` entry, then `unknown` (FR-48).
+- `middleware.ts`: every route except `/login`, `/api/auth/login` and static assets needs a valid session. Pages redirect to `/login`; API routes return 401.
+- Login page, logout button in the app layout.
+- **Tests:** unit tests for session, password, rate limit, client IP. E2E: redirected when logged out, wrong password shows an error, the 6th bad attempt is blocked, login and logout work, an API route returns 401 without a cookie.
+
+### Phase 2 — Resume management (FR-5 – FR-12)
+- `lib/pdf/extractText.ts`: `pdfjs-dist` with its worker loaded via `new URL(..., import.meta.url)`, dynamically imported (client only). Joins the text of all pages, normalizes whitespace, rejects < 50 characters as "no text found".
+- Zod `ResumeSchema`; `lib/repos/resumes.ts` (list, get, create, update, delete). Deleting a resume sets `resumeId = null` on its drafts and keeps their copies (FR-11).
+- API: `GET/POST /api/resumes`, `GET/PATCH/DELETE /api/resumes/[id]`. Request size cap well below the 6 MB function limit (text only).
+- UI `/resumes`:
+  - Dropzone + file picker, multiple files, `.pdf` only, ≤ 5 MB (FR-5, FR-7).
+  - Per file: extract → a card with label (from the file name), applicant name, portfolio URL, collapsible text preview → Save.
+  - Duplicate file name → dialog: *Replace text* / *Keep both* (FR-12).
+  - List with label, file name, name, URL, date; Edit (including the extracted text) and Delete with confirmation (FR-9 – FR-11).
+- **Tests:** unit tests for the repo and schema (URL validation, required fields). E2E: upload 3 fixture PDFs at once → 3 resumes; a scanned PDF shows an error and isn't saved; edit; delete; duplicate dialog; the stored record has only text and file name (FR-6, acceptance 1 and 9).
+
+### Phase 3 — Generation with Claude and the daily limit (FR-13 – FR-20, FR-44 – FR-50, CL-1 – CL-7)
+- `lib/letter/templates.ts`: `buildEmail()`, `buildCoverLetter()`, `greetingName()` (contact's first name → "Hiring Team" / "Hiring Manager"), portfolio line `You can see my work at <url>.`, sign-off. `fileName.ts` for FR-36.
+- `lib/claude/`:
+  - `client.ts`: one Anthropic client; models `claude-opus-5-5` (default), `claude-sonnet-5-5`, `claude-haiku-5-5`.
+  - `outputSchema.ts`: JSON schema `{ subject, body, company, role, contact_name }` for `output_config.format`.
+  - `prompts.ts`: system prompt with the CL-5 rules; resume and job description in delimited tags, marked as data. Separate instructions for email and cover letter; the subject is requested only for emails.
+  - `generate.ts`: `messages.create` with `output_config: { effort: "low", format }` and enough `max_tokens` (~4000) for adaptive thinking. Check `stop_reason` (`refusal`, `max_tokens`) before parsing. Validate the parsed JSON with Zod; also check the body is 2–3 sentences and contains no greeting, sign-off or URL. If that check fails, retry once and then return an error.
+  - Server-side refusal fallback for Opus 5.5 / Sonnet 5.5 (CL-6). Confirm the exact SDK call shape against the current SDK docs when building, including whether it works together with structured output.
+  - Typed SDK errors mapped to user messages (CL-7).
+- `lib/limits/dailyLimit.ts` + `lib/repos/usage.ts`: `check(ip)` returns `{ remaining, nextAvailableAt }`; `record(ip)` appends a timestamp and drops entries older than 24 h. The limit comes from `DAILY_DRAFT_LIMIT`.
+- `POST /api/generate`: validate → `check(ip)`, return 429 if over (FR-47) → load the resume → call Claude → assemble → save the draft with its `generated` version and update `_index` → `record(ip)` only after success (FR-45) → return the draft and remaining count.
+- `GET /api/usage`: remaining count and next free time for the caller.
+- UI Generator (left panel): resume select, job description textarea with a character counter, output type radio, model select, humanizer switch with its three selects (FR-13), last-used settings saved in `localStorage` with try/catch (FR-14). `LimitBadge` shows "N of 3 drafts left today", and the Generate button is disabled at 0 with "Next draft available at …" (FR-46). The button is also disabled while a request is running (FR-50).
+- UI Generator (right panel): subject (emails) and letter text, read-only for now.
+- **Tests:**
+  - Unit: templates (both types, with and without contact name, URL line exact text), file names, prompt builder, output validation (2–3 sentences, rejects greetings/URLs), the daily limit (rolling window, slot frees after exactly 24 h, failed generate doesn't count, `unknown` IP), stop-reason handling with a mocked SDK.
+  - E2E (mock server): email format (subject, "Hi …,", URL line, "Thank you," + name); cover letter format; 4th generate from one IP → 429 message, no request reaches the mock Claude; a different IP header is unaffected (acceptance 2, 3, 10, 11).
+
+### Phase 4 — Humanizer (FR-21 – FR-27)
+- `lib/undetectable/client.ts`: `submit`, `getDocument`, `getCredits`, using the `apikey` header and `UNDETECTABLE_BASE_URL`. Maps 401 / 402 / "Insufficient credits" / 429 / 5xx to typed errors.
+- `options.ts`: allowed readability, strength and model values; `purpose` derived from the output type (`Cover Letter` / `Business Material`).
+- `POST /api/humanize { draftId, versionId }`: send **only the body**; skip with a message if it's < 50 characters (FR-24); return `{ docId }`.
+- `GET /api/humanize/[docId]?draftId=`: one `/document` call. When `output` is present, save a `humanized` version (body replaced, the rest re-assembled) and return it; otherwise `{ status: "pending" }`.
+- Client hook `useHumanize`: polls every 5 s, gives up after 90 s, shows progress and a **Retry humanize** button on any failure while the Claude draft stays visible (FR-23, FR-25).
+- Generate flow: when the switch is on, start humanizing automatically after the draft returns.
+- `VersionToggle`: *Claude original* / *Humanized* (FR-26).
+- `GET /api/undetectable/credits` for Settings (FR-27).
+- **Tests:** unit tests for the client (status handling, payload has only the body, purpose mapping). E2E: humanized body replaces the original while greeting, URL line and sign-off are unchanged; toggling back; mock returns 402 → message and Retry works; mock never finishes → timeout message after 90 s (with a shortened timeout in tests) (acceptance 4).
+
+### Phase 5 — Feedback revisions, manual editing, version history (FR-28 – FR-34)
+- `lib/claude/revise.ts`: send resume, job description, **current** full text (including manual edits), output type and feedback; same schema and checks as generate.
+- `POST /api/drafts/[id]/revise { feedback }`: saves a `revised` version with its feedback. Not counted by the daily limit. Re-humanizes automatically if the draft's humanizer is on (FR-30).
+- `LetterEditor`: editable subject + text area (plain text). Save button + 2 s autosave via `POST /api/drafts/[id]/versions { kind: "edited" }`, using the in-place update rule from §2.8 (FR-32, FR-33).
+- Editing the full text: the edited text is stored as `fullText`. `body` is kept for re-humanizing by extracting the part between the greeting and the portfolio line. If that structure was changed by hand, re-humanizing is disabled for that version with a tooltip explaining why.
+- `VersionHistory`: list of versions (time, kind, feedback); view; **Restore** creates a `restored` version (FR-34).
+- **Tests:** unit tests for body extraction and the autosave merge rule. E2E: revise → new version containing the feedback's effect (mock checks the feedback was sent); manual edit persists after reload; restore an older version; revisions work when the daily limit is used up (acceptance 5, 6).
+
+### Phase 6 — Export and copy (FR-35 – FR-38)
+- `components/pdf/LetterDocument.tsx`: Letter/A4 page (paper size follows the browser locale, US → Letter), 1-inch margins, 11 pt standard font, `Subject:` line for emails, clickable portfolio `Link`.
+- Download button: lazy-load `@react-pdf/renderer`, build a blob, save with the FR-36 file name.
+- Copy buttons: *Copy subject*, *Copy body*, *Copy all* with a toast (FR-38).
+- **Tests:** unit test for the file name; E2E: download event, file name correct, PDF text (parsed with pdf.js in the test) contains the letter and the URL; clipboard contents (acceptance 7).
+
+### Phase 7 — History and Settings (FR-39 – FR-43)
+- `GET /api/drafts` returns `_index`; History page with search (company/role, filtered in the browser), newest first, delete with confirmation (FR-40, FR-41).
+- Opening a draft loads `/?draft=<id>` into the Generator with all versions.
+- Settings page: Undetectable credits, remaining drafts for this IP, default model/humanizer settings (stored in `localStorage`, same as FR-14) (FR-42). Note that API keys live in Netlify env vars (FR-43).
+- **Tests:** E2E: drafts appear in History, search filters, open → editable, delete removes it from the index and storage.
+
+### Phase 8 — Hardening and release (NFR-2 – NFR-9)
+- Error handling pass: every API route returns `{ error, message }`; the UI keeps inputs on failure (NFR-6).
+- Accessibility pass: labels, focus states, keyboard flow through the generator; run `@axe-core/playwright` on each page (NFR-7).
+- Responsive check at 375 px and 1280 px (single column below 768 px).
+- Security pass: no secrets or resume text in logs; the production guard from §4; security headers in `netlify.toml` (CSP, `X-Frame-Options: DENY`, `Referrer-Policy`).
+- Measure generate and humanize timings on the deployed site against NFR-4.
+- README: setup, env vars, `netlify dev`, tests, deploy, how to change the daily limit.
+- Final run of the acceptance criteria (requirements §10) on the production URL.
+
+---
+
+## 6. Testing approach
+
+- **Unit (Vitest):** pure logic and server modules with the memory store and mocked HTTP: templates, file names, prompts, output validation, daily limit, login rate limit, session, storage contract, Undetectable client, body extraction.
+- **End-to-end (Playwright):**
+  - `webServer` starts the mock server (`tests/e2e/mock-server.ts`) and `next dev` with `STORAGE_DRIVER=memory`, `ANTHROPIC_BASE_URL` and `UNDETECTABLE_BASE_URL` pointing at the mock, and `DAILY_DRAFT_LIMIT=3`.
+  - The mock server returns canned Claude responses (structured JSON in the Messages API shape) and simulates Undetectable's submit → pending → done, plus error modes picked per test via a control endpoint.
+  - Tests simulate different IPs by sending `x-nf-client-connection-ip`.
+  - Storage is reset between tests through a test-only route that exists only when `STORAGE_DRIVER=memory`.
+- **Real-API smoke test (manual, at the end of Phases 3 and 4):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
+- CI is not part of v1. Tests run locally before each commit; Netlify runs only the build.
+
+## 7. Requirement → phase map
+
+| Requirements | Phase |
+|---|---|
+| FR-1 – FR-4, NFR-1 | 1 |
+| FR-5 – FR-12 | 2 |
+| FR-13 – FR-20, CL-1 – CL-7, FR-44 – FR-50 | 3 |
+| FR-21 – FR-27 | 4 |
+| FR-28 – FR-34 | 5 |
+| FR-35 – FR-38 | 6 |
+| FR-39 – FR-43 | 7 |
+| NFR-2 – NFR-9 | 8 (and checked throughout) |
+
+## 8. Risks and how they're handled
+
+| Risk | Handling |
+|---|---|
+| pdf.js worker setup in Next.js is fiddly | Done first in Phase 2 with fixture PDFs; fallback is the `pdfjs-dist/legacy` build |
+| Claude returns 4+ sentences or adds a greeting | Server-side check + one retry (Phase 3); prompt tested on several job descriptions |
+| Undetectable output changes length or meaning | Only the body is sent; the Claude original stays one click away (FR-26) |
+| Netlify Blobs writes aren't atomic | Single user; accepted in FR-50; generate button disabled while busy |
+| Free-plan credit cap (NFR-9) | Low traffic; check usage in the Netlify dashboard after the first week |
+| API shapes change (Claude SDK, Undetectable) | Clients isolated in `lib/claude` and `lib/undetectable`; real-API smoke tests in Phases 3–4 |
+| A mock or memory store enabled in production | Startup guard on `CONTEXT=production` (§4) |
+
+## 9. Before starting Phase 0
+
+You will need:
+1. A Netlify account and a Git repository (GitHub, GitLab or Bitbucket) for the site.
+2. An Anthropic API key and an Undetectable AI API key with some credits.
+3. Node.js 22 LTS or newer (Node 20 reached end of life in April 2026), and the Netlify CLI (`npm i -g netlify-cli`).
