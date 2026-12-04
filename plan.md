@@ -10,12 +10,12 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
 
 | Area | Choice | Notes |
 |---|---|---|
-| Framework | Next.js, latest stable (App Router), TypeScript `strict` | Netlify supports Next.js 13.5+; pin the exact version at setup |
+| Framework | Next.js 16.5 (App Router), TypeScript `strict` | Netlify supports Next.js 13.5+; bundled docs in `node_modules/next/dist/docs/` |
 | Hosting | Netlify (free plan), Next.js adapter applied automatically | Route handlers run as Netlify Functions, **60 s** limit |
 | Package manager | npm | `package-lock.json` committed |
 | UI | Tailwind CSS + shadcn/ui | Components: Button, Input, Textarea, Select, RadioGroup, Switch, Dialog, AlertDialog, Toast (Sonner), Tabs, Card, Badge |
 | Forms / validation | Zod (shared client + server schemas), React Hook Form | NFR-5 |
-| Auth | `jose` (signed JWT in an HTTP-only cookie), Next.js middleware | FR-1 – FR-4 |
+| Auth | `jose` (signed JWT in an HTTP-only cookie), Next.js `proxy.ts` (Next.js 16's renamed middleware, Node.js runtime) | FR-1 – FR-4 |
 | Storage | `@netlify/blobs` behind a small storage interface | §6 of requirements |
 | PDF text extraction | `pdfjs-dist` in the browser | FR-6 |
 | LLM | `@anthropic-ai/sdk` (server only) | CL-1 – CL-7 |
@@ -81,7 +81,7 @@ cover-letter-ai/
 │  ├─ limits/dailyLimit.ts
 │  ├─ http/ (clientIp.ts, errors.ts)
 │  └─ pdf/extractText.ts            # browser-only pdf.js wrapper
-├─ middleware.ts                    # session check
+├─ proxy.ts                         # session check (Next.js 16 name for middleware)
 ├─ tests/
 │  ├─ unit/…                        # Vitest
 │  ├─ e2e/…                         # Playwright specs
@@ -129,7 +129,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - `lib/auth/password.ts`: constant-time comparison (hash both values, then `timingSafeEqual`).
 - `lib/auth/loginRateLimit.ts`: 5 failed attempts per 15 min per IP, stored in the `auth` store.
 - `lib/http/clientIp.ts`: `x-nf-client-connection-ip`, then the first `x-forwarded-for` entry, then `unknown` (FR-48).
-- `middleware.ts`: every route except `/login`, `/api/auth/login` and static assets needs a valid session. Pages redirect to `/login`; API routes return 401.
+- `proxy.ts`: every route except `/login`, `/api/auth/login` and static assets needs a valid session. Pages redirect to `/login`; API routes return 401.
 - Login page, logout button in the app layout.
 - **Tests:** unit tests for session, password, rate limit, client IP. E2E: redirected when logged out, wrong password shows an error, the 6th bad attempt is blocked, login and logout work, an API route returns 401 without a cookie.
 
@@ -245,4 +245,4 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 You will need:
 1. A Netlify account and a Git repository (GitHub, GitLab or Bitbucket) for the site.
 2. An Anthropic API key and an Undetectable AI API key with some credits.
-3. Node.js 22 LTS or newer (Node 20 reached end of life in April 2026), and the Netlify CLI (`npm i -g netlify-cli`).
+3. Node.js 24 or newer (Netlify builds with Node 24, set in `netlify.toml`), and the Netlify CLI (`npm i -g netlify-cli`).

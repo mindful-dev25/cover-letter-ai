@@ -1,0 +1,11 @@
+.next
+.next-e2e
+node_modules
+package-lock.json
+playwright-report
+test-results
+coverage
+components/ui
+requirements.md
+plan.md
+AGENTS.md
