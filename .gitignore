@@ -52,3 +52,6 @@ next-env.d.ts
 
 # local file storage (STORAGE_DRIVER=file)
 /.data/
+
+# copied from pdfjs-dist on npm install
+/public/pdf.worker.min.mjs

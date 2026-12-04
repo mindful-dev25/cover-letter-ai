@@ -14,7 +14,7 @@ A personal web app that writes short, tailored cover letters and job-application
 ## Local development
 
 ```bash
-npm install
+npm install                  # also copies the PDF.js worker to public/
 cp .env.example .env.local   # then fill in the values
 npm run dev                  # http://localhost:3000
 ```
@@ -24,6 +24,8 @@ Every setting except the API keys is optional:
 - **Storage:** with no `STORAGE_DRIVER`, data is kept as JSON files in `.data/` (git-ignored) locally, and in Netlify Blobs on Netlify or under `netlify dev`.
 - **Password:** with no `APP_PASSWORD`, there is no login at all, locally **and on Netlify**: anyone who can open the app can use it and spend your API credits. The server logs a warning at startup. Changing `APP_PASSWORD` logs out every existing session.
 - **Session secret:** with no `SESSION_SECRET`, a random secret is generated on first login and saved in storage (key `session-secret` in the `auth` store), so every server instance uses the same one.
+
+Resumes are read in the browser: only the extracted text and the file name are sent to the server and stored; the PDF itself is never uploaded. Scanned PDFs (images with no text layer) can't be read. Test PDFs are in `tests/fixtures/` (run `node tests/fixtures/generate-pdfs.mjs` to rebuild them).
 
 ## Scripts
 

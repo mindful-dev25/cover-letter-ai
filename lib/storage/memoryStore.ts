@@ -47,7 +47,8 @@ export function createMemoryStore(name: StoreName): KeyValueStore {
   };
 }
 
-/** Removes all data from every memory store. Tests only. */
-export function resetMemoryStores(): void {
-  data().clear();
+/** Removes all data from the given memory stores (default: all). Tests only. */
+export function resetMemoryStores(names?: StoreName[]): void {
+  if (!names) return data().clear();
+  for (const name of names) data().delete(name);
 }

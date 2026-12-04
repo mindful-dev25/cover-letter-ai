@@ -11,3 +11,4 @@ plan.md
 AGENTS.md
 .data
 .next-e2e-open
+public/pdf.worker.min.mjs
