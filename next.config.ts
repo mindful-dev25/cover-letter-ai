@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./lib/securityHeaders";
 
 // Turbopack's disk cache only speeds up restarts. On the Windows dev machine, renaming its
 // CURRENT file regularly fails with "file in use" (os error 32) and breaks dev and build, so it
@@ -13,6 +14,19 @@ const nextConfig: NextConfig = {
     turbopackFileSystemCacheForBuild: useTurbopackDiskCache,
   },
   cacheComponents: true,
+  // CSP, framing, sniffing and referrer rules for every response (lib/securityHeaders.ts).
+  // Netlify serves over HTTPS, so mixed content is upgraded there; locally it's plain HTTP.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders({
+          dev: process.env.NODE_ENV === "development",
+          https: process.env.NETLIFY === "true",
+        }),
+      },
+    ];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

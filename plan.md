@@ -22,7 +22,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
 | Humanizer | Undetectable AI REST API via `fetch` (server only) | FR-21 – FR-27 |
 | PDF export | `pdf-lib` in the browser, loaded on demand | FR-35 – FR-37 |
 | Unit tests | Vitest | |
-| End-to-end tests | Playwright, with a local mock server for Claude and Undetectable AI | |
+| End-to-end tests | Playwright, with a local mock server for Claude and Undetectable AI; `@axe-core/playwright` for accessibility | NFR-7 |
 | Lint / format | ESLint (Next config) + Prettier | |
 
 ## 2. Key design decisions
@@ -225,13 +225,29 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - E2E: newest first and search; open from History, then revise and edit; reload after Generate keeps the draft; a deleted draft's message; delete with confirmation; empty History; Settings shows credits, drafts left and key status; defaults set in Settings are used by the Generator.
 
 ### Phase 8 — Hardening and release (NFR-2 – NFR-9)
-- Error handling pass: every API route returns `{ error, message }`; the UI keeps inputs on failure (NFR-6).
-- Accessibility pass: labels, focus states, keyboard flow through the generator; run `@axe-core/playwright` on each page (NFR-7).
-- Responsive check at 375 px and 1280 px (single column below 768 px).
-- Security pass: no secrets or resume text in logs; the production guard from §4; security headers in `netlify.toml` (CSP, `X-Frame-Options: DENY`, `Referrer-Policy`).
-- Measure generate and humanize timings on the deployed site against NFR-4.
-- README: setup, env vars, `netlify dev`, tests, deploy, how to change the daily limit.
-- Final run of the acceptance criteria (requirements §10) on the production URL.
+- **Errors (NFR-6):**
+  - Every API route is wrapped in `withErrors` (`lib/http/handler.ts`). An unexpected failure (storage down, a bug) still answers `{ error, message }`: `server_error`, or `not_configured` for a bad environment variable. Next.js's own control-flow errors are rethrown.
+  - Pages: `app/(app)/error.tsx` (the menu stays, with **Try again**), `app/global-error.tsx` and `app/not-found.tsx`.
+  - The login route's body is size-capped like the others.
+- **Logs (NFR-1, NFR-2):** `lib/log.ts` logs an error's name, status, a shortened message and code locations, never whole error objects or causes. Messages are redacted: keys, bearer tokens and quoted text (`JSON.parse` quotes its input). The Claude and Undetectable clients use it.
+- **Accessibility (NFR-7):**
+  - The app layout has a *Skip to main content* link and one `<main>` landmark.
+  - Focus is easier to see: `--ring` is darker, and links and plain buttons get a 2 px outline.
+  - The destructive red is darker so text on its tinted background passes contrast.
+  - `@axe-core/playwright` (WCAG 2.1 A/AA plus best practices) checks every page and dialog, waiting for animations to finish first.
+- **Responsive:** checked at 375 px (one column, no sideways scrolling on any page) and 1280 px (form and result side by side).
+- **Security headers** in `next.config.ts` from `lib/securityHeaders.ts`, rather than in `netlify.toml`, so they also apply locally and in the tests:
+  - The CSP allows only this site, with `frame-ancestors 'none'`. Scripts and styles allow `'unsafe-inline'` because the pages are prerendered (no per-request nonce). `'unsafe-eval'` is allowed in development only.
+  - Also `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` and COOP.
+  - Zod's `new Function` probe would trip the CSP in the browser, so the shared schemas use `z.config({ jitless: true })` (`lib/schemas/zod.ts`).
+- **README:** `netlify dev`, changing the daily limit (and that changed variables need a redeploy), the free-plan note, *Checking a deploy* (real-API run, timings against NFR-4, the acceptance criteria), security and privacy, troubleshooting.
+- **Tests:**
+  - Unit: `withErrors` (JSON 500, misconfiguration, rethrowing Next.js errors, nothing from the request logged), safe error descriptions, redaction, the login size cap, the CSP and headers.
+  - E2E:
+    - `accessibility.spec.ts`: axe on each page and dialog; the Generator done by keyboard alone, with visible focus on every stop.
+    - `responsive.spec.ts`: both widths.
+    - `security.spec.ts`: headers on pages, the API and static files; upload (pdf.js worker), generate, PDF download and copy with no CSP violations; no key or password in the browser; the site can't be framed.
+- **Still to do on the live site (needs a deploy, and spends a little credit):** the real-API run, timings against NFR-4 and the acceptance criteria (requirements §10), following the README's *Checking a deploy*.
 
 ---
 
@@ -243,7 +259,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - The mock server returns canned Claude responses (structured JSON in the Messages API shape) and simulates Undetectable's submit → pending → done, plus error modes picked per test via a control endpoint.
   - Tests simulate different IPs by sending `x-nf-client-connection-ip`.
   - Storage is reset between tests through `POST /api/test/reset`, which exists only when `STORAGE_DRIVER=memory` and `ALLOW_TEST_SETTINGS=1`.
-- **Real-API smoke test (manual, at the end of Phases 3 and 4; not yet run):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
+- **Real-API smoke test (manual; not yet run, now part of the README's *Checking a deploy*):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
 - CI is not part of v1. Tests run locally before each commit; Netlify runs only the build.
 
 ## 7. Requirement → phase map

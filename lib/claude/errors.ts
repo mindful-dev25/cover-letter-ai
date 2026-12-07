@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { logError, redact } from "@/lib/log";
 
 export type ClaudeErrorCode =
   | "not_configured"
@@ -67,12 +68,12 @@ export function toClaudeError(error: unknown): ClaudeError {
         "Claude is having problems right now. Try again shortly.",
       );
     }
-    console.error(`Claude API error ${error.status}: ${error.message}`);
+    console.error(`Claude API error ${error.status}: ${redact(error.message).slice(0, 300)}`);
     return new ClaudeError(
       "bad_request",
       `Claude could not handle the request (HTTP ${error.status}).`,
     );
   }
-  console.error("Unexpected error calling Claude:", error);
+  logError("Calling Claude", error);
   return new ClaudeError("unavailable", "Something went wrong while calling Claude. Try again.");
 }

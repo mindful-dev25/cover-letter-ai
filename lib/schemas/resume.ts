@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /** Limits shared by the browser and the server (FR-7, FR-8, NFR-5). */
 export const RESUME_LIMITS = {

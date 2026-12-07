@@ -6,17 +6,22 @@ import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/lib/
 import { ConfigError, isAuthEnabled } from "@/lib/config";
 import { getClientIp } from "@/lib/http/clientIp";
 import { jsonError } from "@/lib/http/errors";
+import { parseJsonBody } from "@/lib/http/route";
+import { withErrors } from "@/lib/http/handler";
 
 const LoginBody = z.object({ password: z.string().min(1).max(200) });
 
 /** POST /api/auth/login — checks the password and sets the session cookie (FR-1 – FR-4). */
-export async function POST(request: Request) {
+export const POST = withErrors(async (request: Request) => {
   // No APP_PASSWORD: login is turned off, so there is nothing to check.
   if (!isAuthEnabled()) return Response.json({ ok: true, authEnabled: false });
 
-  const parsed = LoginBody.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return jsonError(400, "invalid_request", "Please enter the password.");
+  // Anyone can reach this route, so the body is size-capped like every other one.
+  const parsed = await parseJsonBody(request, LoginBody);
+  if (!parsed.ok) {
+    return parsed.response.status === 413
+      ? parsed.response
+      : jsonError(400, "invalid_request", "Please enter the password.");
   }
 
   try {
@@ -50,4 +55,4 @@ export async function POST(request: Request) {
     }
     throw error;
   }
-}
+});

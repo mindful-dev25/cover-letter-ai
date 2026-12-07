@@ -8,12 +8,13 @@ import { createDailyLimit } from "@/lib/limits/dailyLimit";
 import { createDraftRepo } from "@/lib/repos/drafts";
 import { createResumeRepo } from "@/lib/repos/resumes";
 import { GenerateRequestSchema, type Draft } from "@/lib/schemas/draft";
+import { withErrors } from "@/lib/http/handler";
 
 /**
  * POST /api/generate — a new draft (FR-13 – FR-20). Checks the daily limit first and makes no
  * Claude call when it's reached (FR-47). Only a successful generation uses a slot (FR-45).
  */
-export async function POST(request: Request) {
+export const POST = withErrors(async (request: Request) => {
   const denied = await requireAuth(request);
   if (denied) return denied;
   const body = await parseJsonBody(request, GenerateRequestSchema);
@@ -95,4 +96,4 @@ export async function POST(request: Request) {
   await createDraftRepo().save(draft);
   const after = await limit.record(ip);
   return Response.json({ draft, usage: after }, { status: 201 });
-}
+});

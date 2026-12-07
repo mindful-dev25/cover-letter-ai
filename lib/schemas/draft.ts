@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /** Options shared by the browser and the server (FR-13, CL-2). */
 export const OUTPUT_TYPES = ["cover_letter", "email"] as const;

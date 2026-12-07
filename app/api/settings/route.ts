@@ -5,6 +5,7 @@ import {
   isAuthEnabled,
 } from "@/lib/config";
 import { requireAuth } from "@/lib/http/route";
+import { withErrors } from "@/lib/http/handler";
 
 export type SettingsStatus = {
   /** Whether each key is set. The keys themselves never leave the server (FR-43). */
@@ -14,7 +15,7 @@ export type SettingsStatus = {
 };
 
 /** GET /api/settings — what the Settings page shows about the server's configuration (FR-42). */
-export async function GET(request: Request) {
+export const GET = withErrors(async (request: Request) => {
   const denied = await requireAuth(request);
   if (denied) return denied;
   const status: SettingsStatus = {
@@ -26,4 +27,4 @@ export async function GET(request: Request) {
     dailyDraftLimit: getDailyDraftLimit(),
   };
   return Response.json(status);
-}
+});

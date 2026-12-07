@@ -6,13 +6,14 @@ import { HumanizeRequestSchema } from "@/lib/schemas/draft";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { buildSubmitRequest, MIN_HUMANIZE_CHARS } from "@/lib/undetectable/options";
 import { undetectableErrorResponse } from "@/lib/undetectable/route";
+import { withErrors } from "@/lib/http/handler";
 
 /**
  * POST /api/humanize — sends one version's body (and only the body, FR-21) to Undetectable AI
  * with the draft's humanizer settings and returns its document id. The browser then polls
  * `GET /api/humanize/:docId` (FR-23, NFR-3). Doesn't count toward the daily limit (FR-44).
  */
-export async function POST(request: Request) {
+export const POST = withErrors(async (request: Request) => {
   const denied = await requireAuth(request);
   if (denied) return denied;
   const parsed = await parseJsonBody(request, HumanizeRequestSchema);
@@ -52,4 +53,4 @@ export async function POST(request: Request) {
   } catch (error) {
     return undetectableErrorResponse(error);
   }
-}
+});
