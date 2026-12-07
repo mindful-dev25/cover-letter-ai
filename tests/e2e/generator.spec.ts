@@ -4,7 +4,7 @@ import {
   BODY,
   claudeRequests,
   JOB,
-  loginFromScratch,
+  startAsGuest,
   queueClaude,
   resetTestData,
   useUniqueIp,
@@ -22,7 +22,8 @@ async function openGenerator(page: Page) {
 
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
-  await loginFromScratch(page);
+  // As a guest: the daily limit applies (the owner has none).
+  await startAsGuest(page);
   await resetTestData(page);
   // Settings are remembered per browser; each test starts from the defaults.
   await page.evaluate(() => window.localStorage.clear());

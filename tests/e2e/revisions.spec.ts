@@ -4,7 +4,7 @@ import {
   BODY,
   claudeRequests,
   JOB,
-  loginFromScratch,
+  startAsGuest,
   queueClaude,
   resetTestData,
   REVISED_BODY,
@@ -51,7 +51,8 @@ const storedDraft = async (page: Page, id: string) =>
 
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
-  await loginFromScratch(page);
+  // As a guest: the daily limit applies (the owner has none).
+  await startAsGuest(page);
   await resetTestData(page);
   await page.evaluate(() => window.localStorage.clear());
   await addResume(page);
@@ -76,10 +77,10 @@ test("revises the draft with feedback as a new version (FR-28 – FR-31, accepta
   expect(message).toContain(`<current_letter>\n${coverLetter(BODY)}\n</current_letter>`);
   expect(message).toContain("<feedback>\nMention my React Native experience\n</feedback>");
 
-  // Any number of times (FR-31), and revisions use no daily draft (FR-44).
+  // Any number of times (FR-31); a guest's revisions use daily drafts too (FR-44).
   await reviseWith(page, "Less formal");
   await expect(versions(page)).toHaveCount(3);
-  await expect(badge(page)).toHaveText("2 of 3 drafts left today");
+  await expect(badge(page)).toContainText("0 of 3 drafts left today");
   const draft = await storedDraft(page, id);
   expect(draft.versions.map((v) => v.feedback)).toEqual([
     null,
@@ -88,9 +89,9 @@ test("revises the draft with feedback as a new version (FR-28 – FR-31, accepta
   ]);
 });
 
-test("revisions still work when the daily limit is used up (acceptance 11)", async ({ page }) => {
+test("a guest can't revise once the daily limit is used up (acceptance 11)", async ({ page }) => {
   await generate(page);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 1; i++) {
     const response = await page.request.post("/api/generate", {
       data: {
         resumeId: (await (await page.request.get("/api/resumes")).json()).resumes[0].id,
@@ -102,8 +103,24 @@ test("revisions still work when the daily limit is used up (acceptance 11)", asy
     });
     expect(response.status()).toBe(201);
   }
+  // The third use of the day: a revision.
   await reviseWith(page, "Mention my React Native experience");
   await expect(letter(page)).toHaveValue(coverLetter(REVISED_BODY));
+  await expect(badge(page)).toContainText("0 of 3 drafts left today");
+  await expect(page.getByText(/You've used today's drafts and revisions/)).toBeVisible();
+  await page.getByLabel("Feedback").fill("Less formal");
+  await expect(page.getByRole("button", { name: "Revise" })).toBeDisabled();
+
+  // The API refuses too, without calling Claude.
+  const before = (await claudeRequests(page)).length;
+  const draftId = new URL(page.url()).searchParams.get("draft");
+  const { draft } = await (await page.request.get(`/api/drafts/${draftId}`)).json();
+  const refused = await page.request.post(`/api/drafts/${draft.id}/revise`, {
+    data: { versionId: draft.currentVersionId, feedback: "Less formal" },
+  });
+  expect(refused.status()).toBe(429);
+  expect(await refused.json()).toMatchObject({ error: "daily_limit_reached", remaining: 0 });
+  expect(await claudeRequests(page)).toHaveLength(before);
 });
 
 test("shows Claude's error and keeps the feedback for Try again", async ({ page }) => {

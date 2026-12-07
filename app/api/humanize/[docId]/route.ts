@@ -1,7 +1,7 @@
 import { jsonError } from "@/lib/http/errors";
-import { isUuid, requireAuth } from "@/lib/http/route";
+import { isUuid, requireViewer } from "@/lib/http/route";
 import { buildHumanizedVersion, withNewVersion } from "@/lib/letter/versions";
-import { createDraftRepo } from "@/lib/repos/drafts";
+import { draftRepoFor } from "@/lib/repos/drafts";
 import type { HumanizeStatus } from "@/lib/schemas/draft";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { normalizeHumanizedBody } from "@/lib/undetectable/options";
@@ -16,8 +16,8 @@ import { withErrors } from "@/lib/http/handler";
  */
 export const GET = withErrors(
   async (request: Request, ctx: RouteContext<"/api/humanize/[docId]">) => {
-    const denied = await requireAuth(request);
-    if (denied) return denied;
+    const auth = await requireViewer(request);
+    if (!auth.ok) return auth.response;
     const { docId } = await ctx.params;
     const params = new URL(request.url).searchParams;
     const draftId = params.get("draftId") ?? "";
@@ -26,7 +26,7 @@ export const GET = withErrors(
       return jsonError(400, "invalid_request", "The humanize status request is not valid.");
     }
 
-    const repo = createDraftRepo();
+    const repo = draftRepoFor(auth.viewer);
     const draft = await repo.get(draftId);
     const source = draft?.versions.find((v) => v.id === versionId);
     if (!draft || !source) {

@@ -1,0 +1,108 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  addResume,
+  JOB,
+  loginFromScratch,
+  resetTestData,
+  startAsGuest,
+  useUniqueIp,
+} from "./helpers";
+
+// Logging in is optional. The owner (with the password) has no limit; each guest browser has
+// its own separate resumes and drafts, and a daily limit on new drafts and revisions.
+
+async function newVisitor(browser: Browser): Promise<Page> {
+  const context = await browser.newContext();
+  // eslint-disable-next-line react-hooks/rules-of-hooks -- a Playwright helper, not a React hook
+  await useUniqueIp(context);
+  return context.newPage();
+}
+
+const resumeLabels = async (page: Page) =>
+  ((await (await page.request.get("/api/resumes")).json()).resumes as Array<{ label: string }>).map(
+    (r) => r.label,
+  );
+
+test.beforeEach(async ({ page, context }) => {
+  await useUniqueIp(context);
+  await startAsGuest(page);
+  await resetTestData(page);
+});
+
+test("each guest and the owner have separate resumes and drafts", async ({ page, browser }) => {
+  await addResume(page, "Guest one");
+  const draftId = (
+    await (
+      await page.request.post("/api/generate", {
+        data: {
+          resumeId: (await (await page.request.get("/api/resumes")).json()).resumes[0].id,
+          jobDescription: JOB,
+          outputType: "email",
+          model: "claude-haiku-5-5",
+          humanize: {
+            enabled: false,
+            readability: "University",
+            strength: "Balanced",
+            model: "v11",
+          },
+        },
+      })
+    ).json()
+  ).draft.id as string;
+
+  const other = await newVisitor(browser);
+  await startAsGuest(other);
+  await addResume(other, "Guest two");
+  expect(await resumeLabels(other)).toEqual(["Guest two"]);
+  expect((await other.request.get(`/api/drafts/${draftId}`)).status()).toBe(404);
+
+  const owner = await newVisitor(browser);
+  await loginFromScratch(owner);
+  await addResume(owner, "Owner");
+  expect(await resumeLabels(owner)).toEqual(["Owner"]);
+  expect((await owner.request.get(`/api/drafts/${draftId}`)).status()).toBe(404);
+  await owner.goto("/history");
+  await expect(owner.getByText("No drafts yet")).toBeVisible();
+
+  // The first guest still sees only their own.
+  expect(await resumeLabels(page)).toEqual(["Guest one"]);
+  await page.goto("/history");
+  await expect(page.getByRole("listitem")).toHaveCount(1);
+
+  await other.context().close();
+  await owner.context().close();
+});
+
+test("logging in gives unlimited drafts; logging out returns to the guest space", async ({
+  page,
+}) => {
+  await addResume(page, "Guest resume");
+  await page.goto("/");
+  await expect(page.getByTestId("limit-badge")).toHaveText("3 of 3 drafts left today");
+
+  await page.getByRole("link", { name: "Log in" }).click();
+  await loginFromScratch(page);
+  await expect(page.getByTestId("limit-badge")).toHaveText("Unlimited drafts");
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  expect(await resumeLabels(page)).not.toContain("Guest resume");
+
+  // The owner can keep generating past the guest limit.
+  const resumeId = await addResume(page, "Owner resume");
+  for (let i = 0; i < 4; i++) {
+    const response = await page.request.post("/api/generate", {
+      data: {
+        resumeId,
+        jobDescription: JOB,
+        outputType: "email",
+        model: "claude-haiku-5-5",
+        humanize: { enabled: false, readability: "University", strength: "Balanced", model: "v11" },
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
+
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(page.getByTestId("limit-badge")).toHaveText("3 of 3 drafts left today");
+  expect(await resumeLabels(page)).toEqual(["Guest resume"]);
+});

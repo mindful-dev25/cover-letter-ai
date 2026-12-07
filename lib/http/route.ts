@@ -1,17 +1,45 @@
 import { connection } from "next/server";
 import type { z } from "zod";
-import { isAuthenticated } from "@/lib/auth/session";
+import { getViewer, type Viewer } from "@/lib/auth/viewer";
+import { isAuthEnabled } from "@/lib/config";
 import { fieldErrors } from "@/lib/schemas/fieldErrors";
-import { jsonError, unauthorized } from "./errors";
+import { jsonError } from "./errors";
+
+type ViewerCheck = { ok: true; viewer: Viewer } | { ok: false; response: Response };
 
 /**
- * Route handlers check the session themselves too; the proxy is not the only guard.
- * Also marks the handler as per-request: with login off and the memory store, a GET handler
- * would otherwise never touch the request and could be prerendered at build time.
+ * Works out who is asking: the owner or a guest (lib/auth/viewer.ts). Route handlers do this
+ * themselves; the proxy is not the only guard. Also marks the handler as per-request, so a GET
+ * handler is never prerendered at build time.
  */
-export async function requireAuth(request: Request): Promise<Response | null> {
+export async function requireViewer(request: Request): Promise<ViewerCheck> {
   await connection();
-  return (await isAuthenticated(request)) ? null : unauthorized();
+  const viewer = await getViewer(request);
+  if (viewer) return { ok: true, viewer };
+  // Only without the proxy's guest cookie (cookies blocked). Reloading the page fixes it.
+  return {
+    ok: false,
+    response: jsonError(
+      401,
+      "unauthorized",
+      "Your browser session is missing. Reload the page, and allow cookies for this site.",
+    ),
+  };
+}
+
+/**
+ * Like requireViewer, but only the owner (logged in with APP_PASSWORD) may continue. With no
+ * APP_PASSWORD nobody can log in, so these routes stay open to everyone, as they were before.
+ */
+export async function requireOwner(request: Request): Promise<ViewerCheck> {
+  const check = await requireViewer(request);
+  if (check.ok && check.viewer.kind !== "owner" && isAuthEnabled()) {
+    return {
+      ok: false,
+      response: jsonError(403, "owner_only", "Log in with the password to see this."),
+    };
+  }
+  return check;
 }
 
 export const MAX_JSON_BODY_BYTES = 256 * 1024;

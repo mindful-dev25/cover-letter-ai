@@ -48,7 +48,7 @@ export function LetterEditor({ outputType, editor, readOnly, actions }: Props) {
           onChange={(e) => change({ text: e.target.value })}
           rows={14}
           spellCheck
-          className="font-sans leading-relaxed"
+          className="bg-muted/30 px-4 py-3 font-sans text-[0.95rem] leading-relaxed focus-visible:bg-card"
         />
       </div>
       <div className="flex flex-wrap items-center gap-3">

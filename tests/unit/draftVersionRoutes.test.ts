@@ -3,10 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as reviseRoute from "@/app/api/drafts/[id]/revise/route";
 import * as versionsRoute from "@/app/api/drafts/[id]/versions/route";
 import { createDailyLimit } from "@/lib/limits/dailyLimit";
-import { createDraftRepo } from "@/lib/repos/drafts";
-import { createResumeRepo } from "@/lib/repos/resumes";
+import { createDraftRepo, draftRepoFor } from "@/lib/repos/drafts";
+import { createResumeRepo, resumeRepoFor } from "@/lib/repos/resumes";
 import { DEFAULT_HUMANIZE, type Draft, type DraftVersion } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, guest, OWNER } from "./helpers/viewer";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 const create = vi.fn();
 vi.mock("@/lib/claude/client", () => ({
@@ -36,9 +45,11 @@ let generated: DraftVersion;
 
 beforeEach(async () => {
   resetMemoryStores();
+  actAs(OWNER);
   create.mockReset().mockResolvedValue(reply());
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
+  vi.stubEnv("DAILY_DRAFT_LIMIT", "3");
   const resume = await createResumeRepo().create({
     label: "Frontend",
     fileName: "frontend.pdf",
@@ -133,11 +144,34 @@ describe("POST /api/drafts/:id/revise", () => {
     expect(userMessage()).toContain("Cheers,");
   });
 
-  it("doesn't count toward the daily limit (FR-44, acceptance 11)", async () => {
+  it("counts toward a guest's daily limit but not the owner's (FR-44, acceptance 11)", async () => {
     const limit = createDailyLimit();
-    for (let i = 0; i < 3; i++) await limit.record("9.9.9.9");
-    expect((await revise({ versionId: generated.id, feedback: "less formal" })).status).toBe(201);
-    expect((await limit.check("9.9.9.9")).remaining).toBe(0);
+    for (let i = 0; i < 2; i++) await limit.record("9.9.9.9");
+    // The owner: no limit, nothing recorded.
+    const owned = await revise({ versionId: generated.id, feedback: "less formal" });
+    expect(owned.status).toBe(201);
+    expect((await owned.json()).usage).toMatchObject({ unlimited: true });
+    expect((await limit.check("9.9.9.9")).remaining).toBe(1);
+
+    // A guest with their own copy of the draft uses the last slot, then is refused.
+    const visitor = guest();
+    await draftRepoFor(visitor).save(draft);
+    await resumeRepoFor(visitor).create({
+      label: "Frontend",
+      fileName: "frontend.pdf",
+      extractedText: "Alex Example.",
+      applicantName: "Alex Example",
+      portfolioUrl: "https://alex.example.com",
+    });
+    actAs(visitor);
+    const used = await revise({ versionId: generated.id, feedback: "less formal" });
+    expect(used.status).toBe(201);
+    expect((await used.json()).usage).toMatchObject({ unlimited: false, remaining: 0 });
+    create.mockClear();
+    const refused = await revise({ versionId: generated.id, feedback: "shorter" });
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toMatchObject({ error: "daily_limit_reached", remaining: 0 });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("works from the letter alone when the resume was deleted", async () => {

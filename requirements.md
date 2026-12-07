@@ -21,8 +21,8 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Name / portfolio URL | Set **per resume** | User |
 | LLM | Claude via the official Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | User |
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
-| Access control | Single password login; `APP_PASSWORD` optional (empty = no login, everywhere) | User |
-| Generation limit | **3 new drafts per IP address per rolling 24 hours** (cover letters and emails together). Revisions, re-humanizing, edits and downloads are not counted | User |
+| Access control | Logging in is **optional**. The owner logs in with one password (`APP_PASSWORD`) for unlimited use; anyone else uses the app as a **guest**, with their own separate data. Empty `APP_PASSWORD` = nobody can log in, everyone is a guest | User |
+| Generation limit | Guests only: **6 new drafts and revisions per IP address per rolling 24 hours** (cover letters and emails together). Re-humanizing, edits and downloads are not counted. The owner has no limit | User |
 | Claude model choice | Dropdown, default Claude Opus 5.5 | User |
 | Humanizer settings shown | Toggle + readability + strength + humanizer model; purpose set automatically | User |
 | Cover letter greeting / closing | "Dear …," / "Sincerely," | User |
@@ -43,9 +43,13 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 ### 4.1 Access
 
-- **FR-1** The app is protected by one password, set in an environment variable (`APP_PASSWORD`). There are no accounts or sign-up. `APP_PASSWORD` is optional: when it is empty, login is turned off everywhere (including on Netlify), anyone who can open the app can use it, and the server logs a warning at startup.
-- **FR-2** After a correct password the user gets a signed, HTTP-only session cookie (e.g. 30 days). Every page and API route except the login page requires it.
-- **FR-3** A logout action clears the session.
+- **FR-1** Logging in is optional. There are no accounts or sign-up; there are two kinds of user:
+  - the **owner**, who logs in with the one password in the environment variable `APP_PASSWORD`, and has no daily limit (FR-44);
+  - **guests**: everyone else. Each guest browser gets its own signed, HTTP-only guest cookie (one year, renewed on each visit) on its first request, and with it its own separate resumes, drafts and History. A guest never sees the owner's data or another guest's, and the owner doesn't see guests' data. Guests have the daily limit (FR-44).
+
+  `APP_PASSWORD` is optional: when it is empty, nobody can log in, everyone is a guest (including on Netlify), and the server logs a warning at startup.
+- **FR-2** After a correct password the owner gets a signed, HTTP-only session cookie (e.g. 30 days). The login page is reached from a **Log in** link in the header and offers **Continue as a guest**. Owner-only API routes (Settings' key status and Undetectable credits) answer 403 to guests when a password is set.
+- **FR-3** A logout action clears the session and returns to the browser's guest space.
 - **FR-4** Failed logins are rate-limited (for example 5 attempts per 15 minutes per IP).
 
 ### 4.2 Resume management
@@ -155,22 +159,22 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 
 ### 4.10 Settings
 
-- **FR-42** Settings page shows: Undetectable credit balance, default model / humanizer settings, and how many drafts are left for the current IP (FR-46).
+- **FR-42** Settings page shows: default model / humanizer settings and how many drafts are left for the current IP (FR-46), or "Unlimited drafts" for the owner. Only the owner (or everyone, when no `APP_PASSWORD` is set) also sees the Undetectable credit balance and which keys are set; a guest sees a link to log in instead.
 - **FR-43** API keys are **not** entered in the UI. They are environment variables on Netlify.
 
 ### 4.11 Daily generation limit (per IP)
 
 This is separate from the failed-login limit in FR-4.
 
-- **FR-44 Limit** — each IP address may create at most **3 new drafts in any rolling 24-hour window**. A slot frees up exactly 24 hours after it was used. The number comes from the environment variable `DAILY_DRAFT_LIMIT`, default `3`.
+- **FR-44 Limit** — applies to **guests only**; the owner (FR-1) has no limit. Guests at one IP address may make at most **6 new drafts and revisions in any rolling 24-hour window** (all guests at that IP share it). A slot frees up exactly 24 hours after it was used. The number comes from the environment variable `DAILY_DRAFT_LIMIT`, default `6`.
 - **FR-45 What counts:**
-  - Counts: each successful **Generate** (FR-13), for both cover letters and emails.
-  - Does not count: feedback revisions (FR-28), humanizing or **Retry humanize**, manual edits, restoring versions, opening drafts from History, copying, and PDF downloads.
-  - A Generate that fails (Claude error, refusal, validation error) does not use a slot. A Generate that succeeds uses its slot even if humanizing then fails.
-- **FR-46 Display** — next to the Generate button the app shows "*N of 3 drafts left today*". When none are left, the button is disabled and the app shows when the next slot frees up (local time, e.g. "Next draft available at 3:42 PM").
-- **FR-47 Enforced on the server** — the generate API route checks the limit **before** calling Claude. Over the limit, it returns HTTP 429 with `{ error: "daily_limit_reached", limit, remaining: 0, nextAvailableAt }` and no Claude or Undetectable call is made. The UI check (FR-46) is only for display.
+  - Counts: each successful **Generate** (FR-13), for both cover letters and emails, and each successful feedback revision (FR-28).
+  - Does not count: humanizing or **Retry humanize**, manual edits, restoring versions, opening drafts from History, copying, and PDF downloads.
+  - A Generate or revision that fails (Claude error, refusal, validation error) does not use a slot. One that succeeds uses its slot even if humanizing then fails.
+- **FR-46 Display** — next to the Generate button a guest sees "*N of 6 drafts left today*" and the owner "*Unlimited drafts*". When none are left, Generate and Revise are disabled and the app shows when the next slot frees up (local time, e.g. "Next draft available at 3:42 PM").
+- **FR-47 Enforced on the server** — the generate and revise API routes check the limit **before** calling Claude. Over the limit, they return HTTP 429 with `{ error: "daily_limit_reached", limit, remaining: 0, nextAvailableAt }` and no Claude or Undetectable call is made. The UI check (FR-46) is only for display.
 - **FR-48 Identifying the IP** — use the client IP that Netlify provides: the `x-nf-client-connection-ip` request header, falling back to the first address in `x-forwarded-for`. If no IP can be found, treat the request as coming from the IP `unknown`, which gets the same limit.
-- **FR-49 Storage** — timestamps of successful generations are kept per IP in the `usage` Blobs store (§6). Entries older than 24 hours are dropped whenever that IP's record is written.
+- **FR-49 Storage** — timestamps of guests' successful drafts and revisions are kept per IP in the `usage` Blobs store (§6). Entries older than 24 hours are dropped whenever that IP's record is written.
 - **FR-50 Concurrency** — Blobs writes are not atomic, so two Generate requests sent at the same moment could both get through. That is acceptable for a single user. The UI disables the Generate button while a request is running.
 
 ---
@@ -242,11 +246,13 @@ Version object:
 
 **Store `auth`.** Counts of failed logins per IP, with timestamps, for the rate limit in FR-4.
 
-**Store `usage`.** One key per IP address (the IP made key-safe, e.g. `:` replaced for IPv6), value `{ generations: ISO-8601 string[] }`. Each entry is the time of a successful Generate. Used for the daily limit in FR-44 – FR-50. Entries older than 24 hours are removed on each write.
+**Guest data.** In the `resumes` and `drafts` stores, a guest's keys are prefixed with `guests/<guest id>/` (the id is a UUID in the signed guest cookie). The owner's keys have no prefix, so data saved before guests existed stays the owner's, and the owner's lists skip `guests/` keys. Guest data is not cleaned up automatically.
+
+**Store `usage`.** One key per IP address (the IP made key-safe, e.g. `:` replaced for IPv6), value `{ generations: ISO-8601 string[] }`. Each entry is the time of a guest's successful Generate or revision. Used for the daily limit in FR-44 – FR-50. Entries older than 24 hours are removed on each write.
 
 ## 7. Pages
 
-1. **/login** — password field.
+1. **/login** — password field and **Continue as a guest**.
 2. **/** (Generator) — left: inputs (FR-13); right: result with version label, editor, feedback box, version history, Copy and Download PDF buttons.
 3. **/resumes** — upload area and resume list with edit / delete.
 4. **/history** — drafts list with search.
@@ -288,10 +294,10 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 5. Entering feedback and clicking Revise produces a new version that reflects the feedback, re-humanized if the toggle is on.
 6. I can edit the text by hand, and the edit is saved as a version I can come back to.
 7. Download PDF gives a correctly named, readable PDF of the current version with a clickable portfolio link.
-8. Without the password, no page or API route is usable.
+8. Without the password I use the app as a guest: my resumes and drafts are separate from the owner's and other guests', and the owner-only Settings parts are hidden. With the password I see the owner's data and have no limit.
 9. Netlify Blobs holds resume text and file names, but no PDF files.
 10. Every generated letter ends its body section with "You can see my work at <portfolio URL>." and has no contact details besides the name.
-11. From one IP address, the first 3 Generates in 24 hours succeed. The 4th is refused with HTTP 429 and a message saying when the next draft is available, and no Claude call is made. Feedback revisions on existing drafts still work. Exactly 24 hours after the first Generate, one more is allowed.
+11. As a guest, from one IP address, the first 6 Generates and revisions in 24 hours succeed. The 7th is refused with HTTP 429 and a message saying when the next one is available, and no Claude call is made. Exactly 24 hours after the first, one more is allowed. Logged in as the owner, there is no limit.
 
 ## 11. Open questions
 

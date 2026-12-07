@@ -13,7 +13,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
 | Framework | Next.js 16.4.6, pinned (App Router), TypeScript `strict` | 16.5.0's Turbopack fails to write build files on the Windows dev machine (os error 32); revisit on the next 16.5.x patch. Bundled docs in `node_modules/next/dist/docs/` |
 | Hosting | Netlify (free plan), Next.js adapter applied automatically | Route handlers run as Netlify Functions, **60 s** limit |
 | Package manager | npm | `package-lock.json` committed |
-| UI | Tailwind CSS + shadcn/ui | Components: Button, Input, Textarea, Select, RadioGroup, Switch, Dialog, AlertDialog, Toast (Sonner), Tabs, Card, Badge |
+| UI | Tailwind CSS + shadcn/ui | Components: Button, Input, Textarea, Select, RadioGroup, Switch, Dialog, AlertDialog, Toast (Sonner), Tabs, Card, Badge. Look: indigo primary with violet/pink accents on a lightly tinted background, colour tokens in `app/globals.css` (contrast checked by axe); shared `PageHeader`, `IconChip` and `Brand` in `components/layout`; short entrance animations (`animate-rise`), turned off for `prefers-reduced-motion` |
 | Forms / validation | Zod (shared client + server schemas) with plain React state; no form library (the forms are small) | NFR-5 |
 | Auth | `jose` (signed JWT in an HTTP-only cookie), Next.js `proxy.ts` (Next.js 16's renamed middleware, Node.js runtime) | FR-1 – FR-4 |
 | Storage | `@netlify/blobs` behind a small storage interface | §6 of requirements |
@@ -97,11 +97,11 @@ cover-letter-ai/
 
 | Name | Used by | Secret | Notes |
 |---|---|---|---|
-| `APP_PASSWORD` | login | yes | optional: empty turns login off everywhere (startup warning) |
+| `APP_PASSWORD` | owner login | yes | optional: empty means nobody can log in and everyone is a guest (startup warning) |
 | `SESSION_SECRET` | jose signing | yes | optional: if empty, generated once and stored in the `auth` store (`lib/auth/sessionSecret.ts`); ≥ 32 characters when set |
 | `ANTHROPIC_API_KEY` | Claude client | yes | |
 | `UNDETECTABLE_API_KEY` | humanizer | yes | |
-| `DAILY_DRAFT_LIMIT` | daily limit | no | default `3` |
+| `DAILY_DRAFT_LIMIT` | guests' daily limit (drafts + revisions) | no | default `6` |
 | `CLAUDE_API_BASE_URL` | tests only | no | points at the mock server in e2e; the Claude client always passes `baseURL` explicitly (default `https://api.anthropic.com`), so `ANTHROPIC_BASE_URL` is ignored |
 | `UNDETECTABLE_BASE_URL` | humanizer | no | default `https://humanize.undetectable.ai` |
 | `STORAGE_DRIVER` | storage | no | optional: default `file` locally, `blobs` on Netlify (incl. `netlify dev`); `memory` for tests |
@@ -130,7 +130,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - `lib/auth/password.ts`: constant-time comparison (hash both values, then `timingSafeEqual`).
 - `lib/auth/loginRateLimit.ts`: 5 failed attempts per 15 min per IP, stored in the `auth` store.
 - `lib/http/clientIp.ts`: `x-nf-client-connection-ip`, then the first `x-forwarded-for` entry, then `unknown` (FR-48).
-- `proxy.ts`: every route except `/login`, `/api/auth/login` and static assets needs a valid session. Pages redirect to `/login`; API routes return 401.
+- `proxy.ts`: every route except `/login`, `/api/auth/login` and static assets needs a valid session. Pages redirect to `/login`; API routes return 401. *(Changed later: see "Optional login and guests" below.)*
 - Login page, logout button in the app layout.
 - **Tests:** unit tests for session, password, rate limit, client IP. E2E: redirected when logged out, wrong password shows an error, the 6th bad attempt is blocked, login and logout work, an API route returns 401 without a cookie.
 
@@ -184,7 +184,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 ### Phase 5 — Feedback revisions, manual editing, version history (FR-28 – FR-34)
 - Every action starts from the **version shown** (the side of the *Claude original* / *Humanized* switch that is on screen), and every change makes a new current version whose `sourceVersionId` points at the version it came from.
 - `lib/claude/revise.ts`: `reviseLetter` sends the resume, job description, the shown version's subject and full text (including manual edits), and the feedback. It shares `writeLetter` with generate: same model (the draft's), schema, format check, one retry and time budget. The system prompt gained a paragraph on revisions: apply the feedback, keep the rest, and the rules win over feedback. If the resume was deleted, the message says so and Claude works from the letter alone. Company, role and contact from the first draft are kept.
-- `POST /api/drafts/[id]/revise { versionId, feedback }` (feedback 1–2,000 characters): saves a `revised` version with its feedback, the letter assembled again around the new body. Not counted by the daily limit. The browser humanizes it again when the draft's humanizer is on (FR-30).
+- `POST /api/drafts/[id]/revise { versionId, feedback }` (feedback 1–2,000 characters): saves a `revised` version with its feedback, the letter assembled again around the new body. *(Later: a guest's revisions count toward the daily limit; see "Optional login and guests".)* The browser humanizes it again when the draft's humanizer is on (FR-30).
 - `POST /api/drafts/[id]/versions`:
   - `{ kind: "edited", baseVersionId, replaceVersionId?, subject, fullText }` saves a manual edit (text up to 10,000 characters; emails need a subject, cover letters store none). Autosave rule (§2.8): when `replaceVersionId` is the newest version, is `edited` and is still current, it is updated in place; otherwise a new `edited` version starts.
   - `{ kind: "restored", versionId }` copies an older version as the new current one (409 if it already is).
@@ -251,6 +251,15 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 
 ---
 
+### After Phase 8 — Optional login and guests (FR-1 – FR-4, FR-42, FR-44 – FR-47)
+- **Who is asking** (`lib/auth/viewer.ts`): the **owner** has a valid session cookie (`cla_session`, only possible with `APP_PASSWORD` set); anyone else is a **guest** named by a signed guest cookie (`cla_guest`, HS256 JWT with subject `guest` and a UUID `gid`, one year).
+- `proxy.ts` no longer blocks anyone. It gives a browser without a valid guest cookie a new one, on the response and on the forwarded request, so the first page or API call already has it. Page visits renew it. `/login` redirects to `/` for the owner, or when there is no password.
+- Route handlers call `requireViewer` (401 only when cookies are blocked) or `requireOwner` (settings and credits; 403 for guests while a password is set).
+- **Separate data** (`lib/storage/scoped.ts`): `resumeRepoFor(viewer)` / `draftRepoFor(viewer)` prefix a guest's keys with `guests/<id>/`; the owner's keys stay unprefixed and their lists skip `guests/`. No cleanup of old guest data.
+- **Limit** (`createAllowance` in `lib/limits/dailyLimit.ts`): guests only, per IP, counting successful generates **and** revisions, default 6. The owner gets `{ unlimited: true }`. Generate and revise check before calling Claude and record after success; both return `usage`.
+- UI: the header shows a *Guest* badge and **Log in** (or **Log out** for the owner, which reloads into the guest space); the login page offers **Continue as a guest**; `LimitBadge` shows "Unlimited drafts" for the owner; Revise is disabled when a guest has used up the day; Settings hides credits and keys from guests.
+- **Tests:** unit tests for the proxy, guest tokens, `getViewer`, the scoped store, `createAllowance`, and the routes as owner and guest (`tests/unit/helpers/viewer.ts`). E2E: guests and the owner see only their own data, logging in removes the limit and logging out returns to the guest space, guest revisions count, guest Settings, and the open-access server treats everyone as a guest.
+
 ## 6. Testing approach
 
 - **Unit (Vitest):** pure logic and server modules with the memory store and mocked HTTP: templates, file names, prompts, output validation, daily limit, login rate limit, session, storage contract, Undetectable client, body extraction.
@@ -261,6 +270,8 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - Storage is reset between tests through `POST /api/test/reset`, which exists only when `STORAGE_DRIVER=memory` and `ALLOW_TEST_SETTINGS=1`.
 - **Real-API smoke test (manual; not yet run, now part of the README's *Checking a deploy*):** one real generation and one real humanization on a deploy preview, to confirm the request shapes against the live APIs. This spends a little Claude and Undetectable credit.
 - CI is not part of v1. Tests run locally before each commit; Netlify runs only the build.
+
+
 
 ## 7. Requirement → phase map
 

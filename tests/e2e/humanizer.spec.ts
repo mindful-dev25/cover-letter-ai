@@ -3,7 +3,7 @@ import {
   addResume,
   BODY,
   JOB,
-  loginFromScratch,
+  startAsGuest,
   queueClaude,
   queueUndetectable,
   resetTestData,
@@ -37,7 +37,8 @@ async function generate(page: Page, { email = false, humanize = true } = {}) {
 
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
-  await loginFromScratch(page);
+  // As a guest: the daily limit applies (the owner has none).
+  await startAsGuest(page);
   await resetTestData(page);
   await page.evaluate(() => window.localStorage.clear());
   await addResume(page);

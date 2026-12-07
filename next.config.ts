@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     turbopackFileSystemCacheForBuild: useTurbopackDiskCache,
   },
   cacheComponents: true,
+  // Hide the round Next.js button in development; build and runtime errors still pop up.
+  devIndicators: false,
   // CSP, framing, sniffing and referrer rules for every response (lib/securityHeaders.ts).
   // Netlify serves over HTTPS, so mixed content is upgraded there; locally it's plain HTTP.
   async headers() {

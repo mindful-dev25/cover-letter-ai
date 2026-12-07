@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, Trash2 } from "lucide-react";
+import { FileTextIcon, InboxIcon, MailIcon, Search, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { IconChip } from "@/components/layout/IconChip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -78,19 +79,22 @@ export function HistoryView() {
   }
   if (drafts.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        No drafts yet.{" "}
-        <Link href="/" className="underline underline-offset-4">
-          Generate one
-        </Link>{" "}
-        and it will be saved here.
-      </p>
+      <div className="animate-rise flex flex-col items-center gap-3 rounded-2xl border border-dashed border-primary/25 bg-card/70 px-6 py-14 text-center">
+        <IconChip icon={InboxIcon} tone="violet" size="lg" />
+        <p className="text-sm text-muted-foreground">
+          No drafts yet.{" "}
+          <Link href="/" className="font-medium text-primary underline underline-offset-4">
+            Generate one
+          </Link>{" "}
+          and it will be saved here.
+        </p>
+      </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex max-w-md flex-col gap-1.5">
+    <div className="flex flex-col gap-5">
+      <div className="animate-rise flex max-w-md flex-col gap-1.5">
         <Label htmlFor="history-search">Search by company or role</Label>
         <div className="relative">
           <Search
@@ -103,7 +107,7 @@ export function HistoryView() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="e.g. Acme or Frontend"
-            className="pl-8"
+            className="h-10 bg-card pl-8"
           />
         </div>
       </div>
@@ -117,14 +121,26 @@ export function HistoryView() {
         <p className="text-sm text-muted-foreground">No drafts match “{query.trim()}”.</p>
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Drafts">
-          {shown.map((d) => (
-            <li key={d.id}>
-              <Card size="sm">
+          {shown.map((d, i) => (
+            <li
+              key={d.id}
+              className="animate-rise"
+              style={{ "--rise-delay": `${Math.min(i, 10) * 50}ms` } as React.CSSProperties}
+            >
+              <Card
+                size="sm"
+                className="group transition-all duration-200 hover:shadow-md hover:shadow-primary/10 hover:ring-primary/25"
+              >
                 <CardContent className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <IconChip
+                    icon={d.outputType === "email" ? MailIcon : FileTextIcon}
+                    tone={d.outputType === "email" ? "sky" : "violet"}
+                    size="lg"
+                  />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <Link
                       href={`/?draft=${d.id}`}
-                      className="truncate font-medium underline-offset-4 hover:underline"
+                      className="line-clamp-2 font-semibold break-words underline-offset-4 group-hover:text-primary hover:underline"
                     >
                       {titleOf(d)}
                     </Link>

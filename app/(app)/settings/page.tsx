@@ -1,12 +1,15 @@
+import { SettingsIcon } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { SettingsView } from "@/components/settings/SettingsView";
 
 export default function SettingsPage() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-muted-foreground">Credits, today&apos;s drafts and your defaults.</p>
-      </div>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        icon={SettingsIcon}
+        title="Settings"
+        description={<>Credits, today&apos;s drafts and your defaults.</>}
+      />
       <SettingsView />
     </div>
   );

@@ -27,6 +27,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -49,31 +50,38 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  /*
+   * Palette: indigo primary with violet and pink accents on a faintly tinted background.
+   * Text colours keep at least 4.5:1 contrast on the background, cards and tints (NFR-7).
+   */
+  --background: oklch(0.985 0.005 280);
+  --foreground: oklch(0.29 0.06 278);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.29 0.06 278);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.29 0.06 278);
+  --primary: oklch(0.5 0.22 278);
+  --primary-foreground: oklch(0.99 0.005 280);
+  --secondary: oklch(0.95 0.028 282);
+  --secondary-foreground: oklch(0.4 0.17 278);
+  --muted: oklch(0.965 0.01 280);
+  --muted-foreground: oklch(0.47 0.03 278);
+  --accent: oklch(0.95 0.028 282);
+  --accent-foreground: oklch(0.38 0.17 278);
   --destructive: oklch(0.505 0.213 27.518);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  /* Darker than the shadcn default so focus rings are easy to see (NFR-7). */
-  --ring: oklch(0.556 0 0);
+  --success: oklch(0.48 0.12 160);
+  --border: oklch(0.91 0.015 280);
+  --input: oklch(0.87 0.02 280);
+  /* Indigo focus rings, dark enough to see against white (NFR-7). */
+  --ring: oklch(0.5 0.22 278);
+  --brand-from: oklch(0.52 0.23 275);
+  --brand-to: oklch(0.6 0.22 315);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -124,13 +132,58 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Soft indigo and pink glows behind the page; decorative only. */
+    background-image:
+      radial-gradient(55rem 28rem at 0% -8rem, oklch(0.92 0.06 280 / 0.55), transparent 70%),
+      radial-gradient(45rem 24rem at 100% -6rem, oklch(0.94 0.05 330 / 0.45), transparent 70%);
+    background-repeat: no-repeat;
+  }
+  ::selection {
+    background: oklch(0.88 0.08 280);
   }
   html {
     @apply font-sans;
   }
   /* Links and plain buttons that don't style their own focus get a clear outline (NFR-7). */
   :where(a, button, summary, [tabindex]):focus-visible {
-    outline: 2px solid var(--foreground);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+/* Brand gradient for the logo mark and icon chips. */
+@utility bg-brand {
+  background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+}
+
+/*
+ * Entrance animation: content rises and fades in. Set --rise-delay (for example with
+ * style={{ "--rise-delay": "80ms" }}) to stagger items in a list.
+ */
+@utility animate-rise {
+  animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--rise-delay, 0ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* People who ask for less motion get none (NFR-7). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

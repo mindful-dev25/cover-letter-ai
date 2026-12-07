@@ -5,7 +5,9 @@ import {
   type Draft,
   type DraftSummary,
 } from "@/lib/schemas/draft";
+import type { Viewer } from "@/lib/auth/viewer";
 import { getKeyValueStore, type KeyValueStore } from "@/lib/storage";
+import { scopeStore } from "@/lib/storage/scoped";
 
 /** Key of the History index in the `drafts` store (requirements §6). */
 export const DRAFT_INDEX_KEY = "_index";
@@ -75,3 +77,7 @@ export function createDraftRepo(store: KeyValueStore = getKeyValueStore("drafts"
     },
   };
 }
+
+/** The drafts of one viewer: the owner's, or one guest's own (lib/storage/scoped.ts). */
+export const draftRepoFor = (viewer: Viewer) =>
+  createDraftRepo(scopeStore(getKeyValueStore("drafts"), viewer));

@@ -1,4 +1,6 @@
+import type { Viewer } from "@/lib/auth/viewer";
 import { getKeyValueStore, type KeyValueStore } from "@/lib/storage";
+import { scopeStore } from "@/lib/storage/scoped";
 import {
   ResumeSchema,
   type Resume,
@@ -59,3 +61,7 @@ export function createResumeRepo(store: KeyValueStore = getKeyValueStore("resume
     },
   };
 }
+
+/** The resumes of one viewer: the owner's, or one guest's own (lib/storage/scoped.ts). */
+export const resumeRepoFor = (viewer: Viewer) =>
+  createResumeRepo(scopeStore(getKeyValueStore("resumes"), viewer));

@@ -45,7 +45,7 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   }
 }
 
-/** Cookie settings for the session cookie (HTTP-only, so page scripts can't read it). */
+/** Cookie settings for the session and guest cookies (HTTP-only, so page scripts can't read them). */
 export function sessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
   return {
     httpOnly: true,
@@ -56,22 +56,25 @@ export function sessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
   };
 }
 
-/** Reads the session cookie from a request's Cookie header. */
-export function readSessionCookie(request: Request): string | undefined {
+/** Reads one cookie from a request's Cookie header. */
+export function readCookie(request: Request, cookieName: string): string | undefined {
   const header = request.headers.get("cookie");
   if (!header) return undefined;
   for (const part of header.split(";")) {
     const [name, ...rest] = part.trim().split("=");
-    if (name === SESSION_COOKIE) return decodeURIComponent(rest.join("="));
+    if (name === cookieName) return decodeURIComponent(rest.join("="));
   }
   return undefined;
 }
 
+/** Reads the session cookie from a request's Cookie header. */
+export const readSessionCookie = (request: Request) => readCookie(request, SESSION_COOKIE);
+
 /**
- * For the proxy and route handlers: may this request use the app?
- * Always true when no APP_PASSWORD is set (login turned off).
+ * True when the request comes from the owner: someone who logged in with APP_PASSWORD.
+ * Everyone else is a guest (lib/auth/viewer.ts). With no APP_PASSWORD set, nobody is the owner.
  */
-export async function isAuthenticated(request: Request): Promise<boolean> {
-  if (!isAuthEnabled()) return true;
+export async function isOwner(request: Request): Promise<boolean> {
+  if (!isAuthEnabled()) return false;
   return verifySessionToken(readSessionCookie(request));
 }

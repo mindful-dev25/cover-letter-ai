@@ -68,7 +68,12 @@ export function LoginForm() {
           {error}
         </p>
       )}
-      <Button type="submit" disabled={submitting || password.length === 0}>
+      <Button
+        type="submit"
+        size="lg"
+        className="h-10"
+        disabled={submitting || password.length === 0}
+      >
         {submitting ? "Logging in…" : "Log in"}
       </Button>
     </form>

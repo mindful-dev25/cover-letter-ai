@@ -22,7 +22,7 @@ npm run dev                  # http://localhost:3000
 Every setting except the API keys is optional:
 
 - **Storage:** with no `STORAGE_DRIVER`, data is kept as JSON files in `.data/` (git-ignored) locally, and in Netlify Blobs on Netlify or under `netlify dev`.
-- **Password:** with no `APP_PASSWORD`, there is no login at all, locally **and on Netlify**: anyone who can open the app can use it and spend your API credits. The server logs a warning at startup. Changing `APP_PASSWORD` logs out every existing session.
+- **Password:** logging in is optional. With the password you are the owner: your own resumes and drafts, and no daily limit. Anyone else uses the app as a **guest**, with their own separate resumes and drafts in their browser and `DAILY_DRAFT_LIMIT` new drafts and revisions a day. With no `APP_PASSWORD`, nobody can log in and everyone is a guest, locally **and on Netlify**; the server logs a warning at startup. Guests still spend your API credits, within their limit. Changing `APP_PASSWORD` logs out every existing session.
 - **Session secret:** with no `SESSION_SECRET`, a random secret is generated on first login and saved in storage (key `session-secret` in the `auth` store), so every server instance uses the same one.
 
 ### With Netlify Blobs (`netlify dev`)
@@ -59,19 +59,19 @@ The end-to-end tests also check accessibility with axe on every page and dialog,
 
 See [.env.example](.env.example). In production, set them in Netlify under **Site configuration → Environment variables**.
 
-| Name                    | Secret | Purpose                                                                                    |
-| ----------------------- | ------ | ------------------------------------------------------------------------------------------ |
-| `APP_PASSWORD`          | yes    | Login password. Optional: empty means no login (open to anyone)                            |
-| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 characters). Optional: generated and stored if empty        |
-| `ANTHROPIC_API_KEY`     | yes    | Claude API                                                                                 |
-| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API. Without it, drafts still work but humanizing shows an error           |
-| `DAILY_DRAFT_LIMIT`     | no     | New drafts per IP per rolling 24 h (default 3). Revisions, edits and downloads don't count |
-| `STORAGE_DRIVER`        | no     | Optional. Default: `file` locally, `blobs` on Netlify. `memory` is for tests               |
-| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`                                             |
+| Name                    | Secret | Purpose                                                                                 |
+| ----------------------- | ------ | --------------------------------------------------------------------------------------- |
+| `APP_PASSWORD`          | yes    | Owner password (unlimited use). Optional: empty means nobody can log in, all are guests |
+| `SESSION_SECRET`        | yes    | Signs the session cookie (≥ 32 characters). Optional: generated and stored if empty     |
+| `ANTHROPIC_API_KEY`     | yes    | Claude API                                                                              |
+| `UNDETECTABLE_API_KEY`  | yes    | Undetectable AI API. Without it, drafts still work but humanizing shows an error        |
+| `DAILY_DRAFT_LIMIT`     | no     | Guests' new drafts + revisions per IP per rolling 24 h (default 6). Owner: no limit     |
+| `STORAGE_DRIVER`        | no     | Optional. Default: `file` locally, `blobs` on Netlify. `memory` is for tests            |
+| `UNDETECTABLE_BASE_URL` | no     | Defaults to `https://humanize.undetectable.ai`                                          |
 
 ### Changing the daily draft limit
 
-Set `DAILY_DRAFT_LIMIT` (for example `5`) under **Site configuration → Environment variables**, then redeploy (**Deploys → Trigger deploy → Deploy site**): Netlify applies changed variables only to new deploys. Drafts already made in the last 24 hours keep counting against the new limit. Revisions, humanizing, edits and downloads never count. The Settings page shows the limit in use.
+Set `DAILY_DRAFT_LIMIT` (for example `5`) under **Site configuration → Environment variables**, then redeploy (**Deploys → Trigger deploy → Deploy site**): Netlify applies changed variables only to new deploys. Drafts and revisions already made in the last 24 hours keep counting against the new limit. The limit applies to guests only; the owner (logged in) has none. Humanizing, edits and downloads never count. The Settings page shows the limit in use.
 
 ## Deploying to Netlify
 
@@ -96,9 +96,9 @@ Do this after the first deploy and after big changes. It spends a little Claude 
    - feedback makes a new version (humanized again when the switch is on);
    - a hand edit is saved as a version, still there after a reload;
    - **Download PDF**: the file name, readable text and a clickable link;
-   - in a private window, no page or `/api/…` address works without the password;
+   - in a private window you're a guest: none of your resumes or drafts show, and Settings hides the keys and credits;
    - in Netlify under **Blobs**, the stores hold resume text and file names but no PDF files;
-   - a 4th draft in 24 hours is refused with the time the next one is available, while revisions still work.
+   - as a guest, a 7th draft or revision in 24 hours is refused with the time the next one is available; logged in, there's no limit.
 
 ## Security and privacy
 

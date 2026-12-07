@@ -1,8 +1,9 @@
 "use client";
 
-import { XIcon } from "lucide-react";
+import { LibraryIcon, UploadIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { IconChip } from "@/components/layout/IconChip";
 import { Button } from "@/components/ui/button";
 import { checkPdfFile, extractPdfText } from "@/lib/pdf/extractText";
 import { fieldErrors } from "@/lib/schemas/fieldErrors";
@@ -161,7 +162,8 @@ export function ResumeManager() {
   return (
     <div className="flex flex-col gap-8">
       <section aria-labelledby="upload-heading" className="flex flex-col gap-4">
-        <h2 id="upload-heading" className="text-lg font-semibold">
+        <h2 id="upload-heading" className="flex items-center gap-2.5 text-lg font-semibold">
+          <IconChip icon={UploadIcon} tone="indigo" />
           Upload
         </h2>
         <UploadDropzone onFiles={(files) => void onFiles(files)} />
@@ -207,8 +209,17 @@ export function ResumeManager() {
       </section>
 
       <section aria-labelledby="saved-heading" className="flex flex-col gap-4">
-        <h2 id="saved-heading" className="text-lg font-semibold">
+        <h2 id="saved-heading" className="flex items-center gap-2.5 text-lg font-semibold">
+          <IconChip icon={LibraryIcon} tone="violet" />
           Saved resumes
+          {resumes && resumes.length > 0 && (
+            <span
+              aria-hidden
+              className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground"
+            >
+              {resumes.length}
+            </span>
+          )}
         </h2>
         {loadError ? (
           <div role="alert" className="flex items-center gap-3 text-sm text-destructive">

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { Draft, DraftVersion } from "@/lib/schemas/draft";
+import { cn } from "@/lib/utils";
 
 export const VERSION_KIND_LABELS: Record<DraftVersion["kind"], string> = {
   generated: "Generated",
@@ -48,14 +49,23 @@ export function VersionHistory({ draft, disabled, onRestore }: Props) {
 
   return (
     <section aria-labelledby="history-heading" className="flex flex-col gap-2">
-      <h3 id="history-heading" className="text-sm font-medium">
+      <h3 id="history-heading" className="text-sm font-semibold">
         Version history
       </h3>
-      <ol className="flex flex-col divide-y rounded-lg border" aria-label="Versions">
+      <ol
+        className="flex flex-col divide-y overflow-hidden rounded-xl border"
+        aria-label="Versions"
+      >
         {versions.map((version, i) => {
           const current = version.id === draft.currentVersionId;
           return (
-            <li key={version.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+            <li
+              key={version.id}
+              className={cn(
+                "flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5 transition-colors hover:bg-accent/40",
+                current && "bg-accent/30",
+              )}
+            >
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">
@@ -64,7 +74,7 @@ export function VersionHistory({ draft, disabled, onRestore }: Props) {
                   <time dateTime={version.createdAt} className="text-xs text-muted-foreground">
                     {formatTime(version.createdAt)}
                   </time>
-                  {current && <Badge variant="secondary">Current</Badge>}
+                  {current && <Badge variant="success">Current</Badge>}
                 </span>
                 {version.feedback && (
                   <span className="truncate text-xs text-muted-foreground" title={version.feedback}>

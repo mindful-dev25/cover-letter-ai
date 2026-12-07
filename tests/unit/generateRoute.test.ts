@@ -4,9 +4,19 @@ import * as draftRoute from "@/app/api/drafts/[id]/route";
 import * as generateRoute from "@/app/api/generate/route";
 import * as resumeRoute from "@/app/api/resumes/[id]/route";
 import * as usageRoute from "@/app/api/usage/route";
-import { createResumeRepo } from "@/lib/repos/resumes";
+import { draftRepoFor } from "@/lib/repos/drafts";
+import { resumeRepoFor } from "@/lib/repos/resumes";
 import { DEFAULT_HUMANIZE } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, guest, OWNER } from "./helpers/viewer";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 const create = vi.fn();
 vi.mock("@/lib/claude/client", () => ({
@@ -35,14 +45,17 @@ const claudeReply = {
 
 const JD = "Acme is hiring a Frontend Engineer to build accessible React interfaces. ".repeat(3);
 let resumeId: string;
+// Most tests run as a guest, who has the daily limit; the owner has none.
+const GUEST = guest();
 
 beforeEach(async () => {
   resetMemoryStores();
+  actAs(GUEST);
   create.mockReset().mockResolvedValue(claudeReply);
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
   vi.stubEnv("DAILY_DRAFT_LIMIT", "3");
-  const resume = await createResumeRepo().create({
+  const resume = await resumeRepoFor(GUEST).create({
     label: "Frontend",
     fileName: "frontend.pdf",
     extractedText: "Alex Example. Senior Frontend Engineer at Brightpath Labs since 2021.",
@@ -81,7 +94,7 @@ describe("POST /api/generate", () => {
     const response = await generate("1.1.1.1");
     expect(response.status).toBe(201);
     const { draft, usage: after } = await response.json();
-    expect(after).toEqual({ limit: 3, remaining: 2, nextAvailableAt: null });
+    expect(after).toEqual({ unlimited: false, limit: 3, remaining: 2, nextAvailableAt: null });
     expect(draft).toMatchObject({
       resumeId,
       applicantName: "Alex Example",
@@ -114,6 +127,51 @@ describe("POST /api/generate", () => {
     expect(create).not.toHaveBeenCalled();
     expect((await generate("3.3.3.3")).status).toBe(201);
     expect((await usage("2.2.2.2")).remaining).toBe(0);
+  });
+
+  it("has no limit for the owner, and still counts guests at the same IP", async () => {
+    actAs(OWNER);
+    const owned = await resumeRepoFor(OWNER).create({
+      label: "Owner",
+      fileName: "owner.pdf",
+      extractedText: "Alex Example. Senior Frontend Engineer at Brightpath Labs since 2021.",
+      applicantName: "Alex Example",
+      portfolioUrl: "https://alex.example.com",
+    });
+    for (let i = 0; i < 5; i++) {
+      const response = await generate("7.7.7.7", { resumeId: owned.id });
+      expect(response.status).toBe(201);
+      expect((await response.json()).usage).toEqual({
+        unlimited: true,
+        limit: null,
+        remaining: null,
+        nextAvailableAt: null,
+      });
+    }
+    expect((await usage("7.7.7.7")).unlimited).toBe(true);
+    actAs(GUEST);
+    expect((await usage("7.7.7.7")).remaining).toBe(3);
+  });
+
+  it("keeps each guest's drafts apart from the owner's and other guests'", async () => {
+    const { draft } = await (await generate("8.8.8.8")).json();
+    expect(await draftRepoFor(GUEST).get(draft.id)).not.toBeNull();
+    expect(await draftRepoFor(OWNER).get(draft.id)).toBeNull();
+    expect(await draftRepoFor(OWNER).list()).toEqual([]);
+    actAs(guest());
+    const get = await draftRoute.GET(new Request("http://x"), {
+      params: Promise.resolve({ id: draft.id }),
+    });
+    expect(get.status).toBe(404);
+    // Another guest can't use this guest's resume either.
+    expect((await generate("8.8.8.8")).status).toBe(404);
+  });
+
+  it("refuses requests without a viewer (no guest cookie)", async () => {
+    actAs(null);
+    const response = await generate("9.9.9.9");
+    expect(response.status).toBe(401);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("doesn't use a slot when Claude fails (FR-45)", async () => {

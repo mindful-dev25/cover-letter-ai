@@ -19,8 +19,13 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
   expect(overflow, label).toEqual({ scroll: 0, wide: [] });
 }
 
-const box = async (page: Page, name: string) =>
-  (await page.getByRole("heading", { level: 2, name, exact: true }).boundingBox())!;
+/** Where a card heading sits once the cards have finished their entrance animation. */
+async function box(page: Page, name: string) {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
+  );
+  return (await page.getByRole("heading", { level: 2, name, exact: true }).boundingBox())!;
+}
 
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);

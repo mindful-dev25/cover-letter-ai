@@ -7,6 +7,15 @@ import { filterDrafts } from "@/components/history/filterDrafts";
 import { createDraftRepo } from "@/lib/repos/drafts";
 import { DEFAULT_HUMANIZE, type Draft, type DraftSummary } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, OWNER } from "./helpers/viewer";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -49,6 +58,7 @@ function makeDraft(company: string | null, role: string | null, createdAt: strin
 
 beforeEach(() => {
   resetMemoryStores();
+  actAs(OWNER);
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
 });

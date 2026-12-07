@@ -23,6 +23,15 @@ export async function loginFromScratch(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Generator" })).toBeVisible();
 }
 
+/**
+ * Opens the app as a guest (no login): the proxy gives this browser its own guest space, with
+ * the daily limit on new drafts and revisions.
+ */
+export async function startAsGuest(page: Page) {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Generator" })).toBeVisible();
+}
+
 /** The login form's error message (Next.js also renders an empty role="alert" route announcer). */
 export const loginError = (page: Page) => page.locator("#login-error");
 

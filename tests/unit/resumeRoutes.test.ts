@@ -2,7 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as item from "@/app/api/resumes/[id]/route";
 import * as collection from "@/app/api/resumes/route";
+import { createResumeRepo } from "@/lib/repos/resumes";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, guest, OWNER } from "./helpers/viewer";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 // connection() needs a Next.js request scope, which direct handler calls don't have.
 vi.mock("next/server", async (original) => ({
@@ -10,9 +20,10 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-// Login off (no APP_PASSWORD) so the handlers can be called directly.
+// Handlers are called directly; `actAs` picks the owner or a guest (helpers/viewer.ts).
 beforeEach(() => {
   resetMemoryStores();
+  actAs(OWNER);
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
 });
@@ -70,8 +81,16 @@ describe("resume API", () => {
     expect((await item.PATCH(json("PATCH", { label: "x" }), ctx("nope"))).status).toBe(404);
   });
 
-  it("requires a session when a password is set", async () => {
-    vi.stubEnv("APP_PASSWORD", "pw");
+  it("refuses requests without a browser session (no guest cookie)", async () => {
+    actAs(null);
     expect((await collection.GET(new Request("http://localhost/api/resumes"))).status).toBe(401);
+  });
+
+  it("keeps a guest's resumes apart from the owner's", async () => {
+    await createResumeRepo().create(valid);
+    actAs(guest());
+    expect(
+      (await (await collection.GET(new Request("http://localhost/api/resumes"))).json()).resumes,
+    ).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import { resetSessionSecretCache } from "@/lib/auth/sessionSecret";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
 import {
   createSessionToken,
-  isAuthenticated,
+  isOwner,
   SESSION_COOKIE,
   SESSION_MAX_AGE_SECONDS,
   verifySessionToken,
@@ -65,9 +65,13 @@ describe("session tokens", () => {
     expect(await verifySessionToken(token)).toBe(true);
   });
 
-  it("treats every request as authenticated when no APP_PASSWORD is set", async () => {
+  it("has no owner when no APP_PASSWORD is set", async () => {
+    const token = await createSessionToken();
     vi.stubEnv("APP_PASSWORD", undefined);
-    expect(await isAuthenticated(new Request("http://localhost/api/x"))).toBe(true);
+    const request = new Request("http://localhost/api/x", {
+      headers: { cookie: `${SESSION_COOKIE}=${token}` },
+    });
+    expect(await isOwner(request)).toBe(false);
   });
 
   it("reads the session cookie from a request", async () => {
@@ -75,7 +79,7 @@ describe("session tokens", () => {
     const request = new Request("http://localhost/api/x", {
       headers: { cookie: `other=1; ${SESSION_COOKIE}=${token}` },
     });
-    expect(await isAuthenticated(request)).toBe(true);
-    expect(await isAuthenticated(new Request("http://localhost/api/x"))).toBe(false);
+    expect(await isOwner(request)).toBe(true);
+    expect(await isOwner(new Request("http://localhost/api/x"))).toBe(false);
   });
 });

@@ -6,7 +6,16 @@ import * as creditsRoute from "@/app/api/undetectable/credits/route";
 import { createDraftRepo } from "@/lib/repos/drafts";
 import type { Draft, DraftVersion } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, OWNER } from "./helpers/viewer";
 import { UndetectableError } from "@/lib/undetectable/errors";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 const submit = vi.fn();
 const getDocument = vi.fn();
@@ -41,6 +50,7 @@ let draft: Draft;
 
 beforeEach(async () => {
   resetMemoryStores();
+  actAs(OWNER);
   configured = true;
   submit.mockReset().mockResolvedValue({ id: "doc-1" });
   getDocument.mockReset().mockResolvedValue({ output: null });

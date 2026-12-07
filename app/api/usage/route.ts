@@ -1,11 +1,11 @@
 import { getClientIp } from "@/lib/http/clientIp";
-import { requireAuth } from "@/lib/http/route";
-import { createDailyLimit } from "@/lib/limits/dailyLimit";
+import { requireViewer } from "@/lib/http/route";
+import { createAllowance } from "@/lib/limits/dailyLimit";
 import { withErrors } from "@/lib/http/handler";
 
-/** GET /api/usage — drafts left today for the caller's IP (FR-46). */
+/** GET /api/usage — what's left today: a guest's drafts and revisions, or unlimited (FR-46). */
 export const GET = withErrors(async (request: Request) => {
-  const denied = await requireAuth(request);
-  if (denied) return denied;
-  return Response.json(await createDailyLimit().check(getClientIp(request.headers)));
+  const auth = await requireViewer(request);
+  if (!auth.ok) return auth.response;
+  return Response.json(await createAllowance(auth.viewer, getClientIp(request.headers)).check());
 });

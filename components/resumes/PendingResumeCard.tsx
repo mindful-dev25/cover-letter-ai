@@ -23,7 +23,11 @@ type Props = {
 /** A freshly read PDF waiting for its label, name and portfolio URL (FR-8). */
 export function PendingResumeCard({ item, onChange, onSave, onDiscard }: Props) {
   return (
-    <Card role="region" aria-label={`New resume ${item.fileName}`}>
+    <Card
+      role="region"
+      aria-label={`New resume ${item.fileName}`}
+      className="animate-rise ring-primary/30"
+    >
       <CardHeader>
         <CardTitle className="break-all">{item.fileName}</CardTitle>
         <CardDescription>
@@ -52,7 +56,7 @@ export function PendingResumeCard({ item, onChange, onSave, onDiscard }: Props) 
               {item.errors._form}
             </p>
           )}
-          <details className="rounded-lg border px-3 py-2">
+          <details className="rounded-xl border bg-muted/40 px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium">Show extracted text</summary>
             <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap font-sans text-xs text-muted-foreground">
               {item.text}

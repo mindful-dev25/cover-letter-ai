@@ -1,10 +1,12 @@
 "use client";
 
+import { ClipboardListIcon, Loader2Icon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconChip } from "@/components/layout/IconChip";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, postJson } from "@/lib/http/client";
@@ -14,11 +16,12 @@ import {
   GenerateRequestSchema,
   JOB_DESCRIPTION_LIMITS,
   type Draft,
+  isUsedUp,
   type HumanizeSettings,
   type UsageStatus,
 } from "@/lib/schemas/draft";
 import type { Resume } from "@/lib/schemas/resume";
-import { formatNextAvailable, LimitBadge } from "./LimitBadge";
+import { formatNextAvailable, LimitBadge, limitReachedUsage } from "./LimitBadge";
 import { NativeSelect } from "./NativeSelect";
 import { HumanizerFields, ModelField, OutputTypeField } from "./OptionFields";
 import { ResultPanel, type Flush, type VersionView } from "./ResultPanel";
@@ -175,8 +178,8 @@ export function GeneratorView() {
       return;
     }
     if (result.error === "daily_limit_reached") {
-      const status = result.body as unknown as UsageStatus;
-      setUsage({ limit: status.limit, remaining: 0, nextAvailableAt: status.nextAvailableAt });
+      const status = limitReachedUsage(result.body);
+      setUsage(status);
       const next = status.nextAvailableAt
         ? ` Next draft available ${formatNextAvailable(status.nextAvailableAt)}.`
         : "";
@@ -186,18 +189,22 @@ export function GeneratorView() {
     setError({ message: result.message, retryable: result.status !== 400 });
   }
 
-  const outOfDrafts = usage?.remaining === 0;
+  const outOfDrafts = isUsedUp(usage);
   const noResumes = resumes?.length === 0;
   const jdLength = jobDescription.trim().length;
   const fieldId = (name: string) => `${ids}-${name}`;
 
   return (
-    <div className="grid gap-6 md:grid-cols-2 md:items-start">
-      <Card className="min-w-0">
+    <div className="grid gap-6 md:grid-cols-2 md:items-start lg:gap-8">
+      <Card className="animate-rise min-w-0 [--rise-delay:60ms]">
         <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
+          <CardTitle role="heading" aria-level={2} className="flex items-center gap-2.5">
+            <IconChip icon={ClipboardListIcon} tone="indigo" />
             Inputs
           </CardTitle>
+          <CardDescription>
+            Choose a resume and paste the job you&apos;re applying for.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -216,7 +223,10 @@ export function GeneratorView() {
               ) : noResumes ? (
                 <p className="text-sm text-muted-foreground">
                   No resumes yet.{" "}
-                  <Link href="/resumes" className="underline underline-offset-4">
+                  <Link
+                    href="/resumes"
+                    className="font-medium text-primary underline underline-offset-4"
+                  >
                     Upload one
                   </Link>{" "}
                   to get started.
@@ -267,6 +277,12 @@ export function GeneratorView() {
             </div>
 
             {/* 3–5. Output type, model, humanizer */}
+            <div className="flex items-center gap-3 pt-1" aria-hidden>
+              <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Options
+              </span>
+              <span className="h-px flex-1 bg-border" />
+            </div>
             <OutputTypeField
               value={settings.outputType}
               onChange={(outputType) => update({ outputType })}
@@ -275,9 +291,19 @@ export function GeneratorView() {
             <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
 
             {/* 6. Generate */}
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={busy || outOfDrafts || noResumes || !resumes}>
+            <div className="-mx-5 mt-1 flex flex-col gap-3 border-t px-5 pt-5">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <Button
+                  type="submit"
+                  size="lg"
+                  className="h-10 px-5 text-sm"
+                  disabled={busy || outOfDrafts || noResumes || !resumes}
+                >
+                  {busy ? (
+                    <Loader2Icon aria-hidden className="animate-spin" />
+                  ) : (
+                    <SparklesIcon aria-hidden />
+                  )}
                   {busy ? "Generating…" : "Generate"}
                 </Button>
                 <LimitBadge usage={usage} />
@@ -311,6 +337,8 @@ export function GeneratorView() {
         onHumanize={(versionId) => draft && void humanize.start(draft.id, versionId)}
         onRetryHumanize={retryHumanize}
         onDraftSaved={setDraft}
+        usage={usage}
+        onUsage={setUsage}
         onVersionCreated={versionCreated}
         flushRef={flushEditor}
       />

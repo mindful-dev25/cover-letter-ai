@@ -178,10 +178,28 @@ export const EditVersionRequestSchema = z.discriminatedUnion("kind", [
 ]);
 export type EditVersionRequest = z.infer<typeof EditVersionRequestSchema>;
 
-/** `GET /api/usage` and the `usage` part of a generate response (FR-46). */
-export type UsageStatus = {
-  limit: number;
-  remaining: number;
-  /** When the next slot frees up; null while drafts are left. */
-  nextAvailableAt: string | null;
+/**
+ * `GET /api/usage` and the `usage` part of generate and revise responses (FR-46). Guests have a
+ * daily limit on new drafts and revisions together; the owner (logged in) has none.
+ */
+export type UsageStatus =
+  | {
+      unlimited: false;
+      limit: number;
+      remaining: number;
+      /** When the next use frees up; null while some are left. */
+      nextAvailableAt: string | null;
+    }
+  | { unlimited: true; limit: null; remaining: null; nextAvailableAt: null };
+
+/** The owner's usage: no limit. */
+export const UNLIMITED_USAGE: UsageStatus = {
+  unlimited: true,
+  limit: null,
+  remaining: null,
+  nextAvailableAt: null,
 };
+
+/** True when a guest has used all of today's drafts and revisions. */
+export const isUsedUp = (usage: UsageStatus | null) =>
+  usage !== null && !usage.unlimited && usage.remaining === 0;

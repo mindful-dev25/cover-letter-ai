@@ -6,7 +6,16 @@ import { ConfigError } from "@/lib/config";
 import { withErrors } from "@/lib/http/handler";
 import { describeError, redact } from "@/lib/log";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { actAs, OWNER } from "./helpers/viewer";
 import { notFound } from "next/navigation";
+
+vi.mock("@/lib/auth/viewer", async (original) => {
+  const { currentViewer } = await import("@/tests/unit/helpers/viewer");
+  return {
+    ...(await original<typeof import("@/lib/auth/viewer")>()),
+    getViewer: async () => currentViewer(),
+  };
+});
 
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -16,6 +25,7 @@ vi.mock("next/server", async (original) => ({
 let logged: string[];
 beforeEach(() => {
   resetMemoryStores();
+  actAs(OWNER);
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
   logged = [];

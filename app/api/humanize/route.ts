@@ -1,6 +1,6 @@
 import { jsonError } from "@/lib/http/errors";
-import { parseJsonBody, requireAuth } from "@/lib/http/route";
-import { createDraftRepo } from "@/lib/repos/drafts";
+import { parseJsonBody, requireViewer } from "@/lib/http/route";
+import { draftRepoFor } from "@/lib/repos/drafts";
 import { splitLetter } from "@/lib/letter/split";
 import { HumanizeRequestSchema } from "@/lib/schemas/draft";
 import { getUndetectableClient } from "@/lib/undetectable/client";
@@ -14,13 +14,13 @@ import { withErrors } from "@/lib/http/handler";
  * `GET /api/humanize/:docId` (FR-23, NFR-3). Doesn't count toward the daily limit (FR-44).
  */
 export const POST = withErrors(async (request: Request) => {
-  const denied = await requireAuth(request);
-  if (denied) return denied;
+  const auth = await requireViewer(request);
+  if (!auth.ok) return auth.response;
   const parsed = await parseJsonBody(request, HumanizeRequestSchema);
   if (!parsed.ok) return parsed.response;
   const { draftId, versionId } = parsed.data;
 
-  const draft = await createDraftRepo().get(draftId);
+  const draft = await draftRepoFor(auth.viewer).get(draftId);
   const version = draft?.versions.find((v) => v.id === versionId);
   if (!draft || !version) {
     return jsonError(404, "not_found", "This draft or version no longer exists.");

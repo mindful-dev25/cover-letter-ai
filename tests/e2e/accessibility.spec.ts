@@ -52,6 +52,17 @@ test("the login page", async ({ page, context }) => {
   await expectNoViolations(page, "login with an error");
 });
 
+test("guest pages: the header's Log in, the limit and Settings", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(page.getByTestId("limit-badge")).toBeVisible();
+  await expectNoViolations(page, "generator as a guest");
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Defaults" })).toBeVisible();
+  await expectNoViolations(page, "settings as a guest");
+});
+
 test("the Generator, empty and with a draft", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Job description")).toBeVisible();

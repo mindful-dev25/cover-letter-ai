@@ -73,10 +73,16 @@ export function getSessionSecretFromEnv(): string | null {
   return value;
 }
 
-/** New drafts allowed per IP per rolling 24 hours (FR-44). `DAILY_DRAFT_LIMIT`, default 3. */
+/** Default daily limit for guests: new drafts and revisions together. */
+export const DEFAULT_DAILY_LIMIT = 6;
+
+/**
+ * New drafts plus revisions a guest may make per IP per rolling 24 hours (FR-44).
+ * `DAILY_DRAFT_LIMIT`, default 6. The owner (logged in with APP_PASSWORD) has no limit.
+ */
 export function getDailyDraftLimit(): number {
   const raw = process.env.DAILY_DRAFT_LIMIT?.trim();
-  if (!raw) return 3;
+  if (!raw) return DEFAULT_DAILY_LIMIT;
   const limit = Number(raw);
   if (!Number.isInteger(limit) || limit < 0 || limit > 1000) {
     throw new ConfigError("DAILY_DRAFT_LIMIT must be a whole number from 0 to 1000.");

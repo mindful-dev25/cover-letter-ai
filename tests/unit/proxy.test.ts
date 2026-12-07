@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
+import { createGuestToken, GUEST_COOKIE, verifyGuestToken } from "@/lib/auth/viewer";
 import { proxy } from "@/proxy";
 
 beforeEach(() => {
@@ -11,51 +12,80 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-const req = (path: string, token?: string) =>
-  new NextRequest(`http://localhost${path}`, {
-    headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {},
+const req = (path: string, cookies: Record<string, string> = {}) => {
+  const cookie = Object.entries(cookies)
+    .map(([k, v]) => `${k}=${v}`)
+    .join("; ");
+  return new NextRequest(`http://localhost${path}`, { headers: cookie ? { cookie } : {} });
+};
+const passes = (res: Response) => res.headers.get("x-middleware-next") === "1";
+/** The cookie header the app sees after the proxy (set when the proxy changed it). */
+const forwardedCookies = (res: Response) => res.headers.get("x-middleware-request-cookie") ?? "";
+const setGuestCookie = (res: Response) =>
+  (res.headers.get("set-cookie") ?? "").match(new RegExp(`${GUEST_COOKIE}=([^;]+)`))?.[1];
+
+describe("proxy (logging in is optional, FR-1 – FR-4)", () => {
+  it("gives a first-time visitor a guest cookie, on this request and in the response", async () => {
+    for (const path of ["/", "/history", "/api/resumes"]) {
+      const res = await proxy(req(path, { other: "1" }));
+      expect(passes(res)).toBe(true);
+      const token = setGuestCookie(res);
+      expect(await verifyGuestToken(token)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(forwardedCookies(res)).toContain(`${GUEST_COOKIE}=${token}`);
+      expect(forwardedCookies(res)).toContain("other=1");
+    }
   });
 
-describe("proxy", () => {
-  it("redirects logged-out page requests to /login, keeping the target", async () => {
-    const res = await proxy(req("/history?q=acme"));
-    expect(res.status).toBe(307);
-    const location = new URL(res.headers.get("location")!);
-    expect(location.pathname).toBe("/login");
-    expect(location.searchParams.get("next")).toBe("/history?q=acme");
+  it("gives each new visitor a different guest id", async () => {
+    const a = await verifyGuestToken(setGuestCookie(await proxy(req("/"))));
+    const b = await verifyGuestToken(setGuestCookie(await proxy(req("/"))));
+    expect(a).not.toBe(b);
   });
 
-  it("redirects / to /login without a next parameter", async () => {
-    const res = await proxy(req("/"));
-    expect(res.headers.get("location")).toBe("http://localhost/login");
+  it("keeps a guest's cookie, renewing it on page visits only", async () => {
+    const token = await createGuestToken();
+    const page = await proxy(req("/resumes", { [GUEST_COOKIE]: token }));
+    expect(passes(page)).toBe(true);
+    expect(setGuestCookie(page)).toBe(token);
+    expect(forwardedCookies(page)).toBe("");
+    const api = await proxy(req("/api/resumes", { [GUEST_COOKIE]: token }));
+    expect(passes(api)).toBe(true);
+    expect(setGuestCookie(api)).toBeUndefined();
   });
 
-  it("returns 401 JSON for logged-out API requests", async () => {
-    const res = await proxy(req("/api/resumes"));
-    expect(res.status).toBe(401);
-    expect(await res.json()).toMatchObject({ error: "unauthorized" });
+  it("replaces a forged or broken guest cookie with a new one", async () => {
+    const res = await proxy(req("/", { [GUEST_COOKIE]: "forged" }));
+    const token = setGuestCookie(res);
+    expect(token).not.toBe("forged");
+    expect(await verifyGuestToken(token)).not.toBeNull();
+    expect(forwardedCookies(res)).not.toContain(`${GUEST_COOKIE}=forged`);
   });
 
-  it("lets the login page and login API through", async () => {
-    expect((await proxy(req("/login"))).headers.get("x-middleware-next")).toBe("1");
-    expect((await proxy(req("/api/auth/login"))).headers.get("x-middleware-next")).toBe("1");
-  });
-
-  it("lets logged-in requests through and skips the login page", async () => {
+  it("shows guests the login page, and sends the owner away from it", async () => {
+    expect(passes(await proxy(req("/login")))).toBe(true);
     const token = await createSessionToken();
-    expect((await proxy(req("/resumes", token))).headers.get("x-middleware-next")).toBe("1");
-    const res = await proxy(req("/login", token));
+    const res = await proxy(req("/login", { [SESSION_COOKIE]: token }));
     expect(res.headers.get("location")).toBe("http://localhost/");
   });
 
-  it("treats a bad token as logged out", async () => {
-    expect((await proxy(req("/api/resumes", "bad"))).status).toBe(401);
+  it("lets the owner through without a guest cookie", async () => {
+    const token = await createSessionToken();
+    const res = await proxy(req("/resumes", { [SESSION_COOKIE]: token }));
+    expect(passes(res)).toBe(true);
+    expect(setGuestCookie(res)).toBeUndefined();
   });
 
-  it("lets everything through when no APP_PASSWORD is set, and skips the login page", async () => {
+  it("treats a bad session token as a guest", async () => {
+    const res = await proxy(req("/api/resumes", { [SESSION_COOKIE]: "bad" }));
+    expect(passes(res)).toBe(true);
+    expect(setGuestCookie(res)).toBeDefined();
+  });
+
+  it("makes everyone a guest when no APP_PASSWORD is set, with no login page", async () => {
     vi.stubEnv("APP_PASSWORD", "");
-    expect((await proxy(req("/resumes"))).headers.get("x-middleware-next")).toBe("1");
-    expect((await proxy(req("/api/resumes"))).headers.get("x-middleware-next")).toBe("1");
+    const res = await proxy(req("/resumes"));
+    expect(passes(res)).toBe(true);
+    expect(setGuestCookie(res)).toBeDefined();
     expect((await proxy(req("/login"))).headers.get("location")).toBe("http://localhost/");
   });
 });

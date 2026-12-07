@@ -4,7 +4,7 @@ import {
   getUndetectableApiKey,
   isAuthEnabled,
 } from "@/lib/config";
-import { requireAuth } from "@/lib/http/route";
+import { requireOwner } from "@/lib/http/route";
 import { withErrors } from "@/lib/http/handler";
 
 export type SettingsStatus = {
@@ -16,8 +16,8 @@ export type SettingsStatus = {
 
 /** GET /api/settings — what the Settings page shows about the server's configuration (FR-42). */
 export const GET = withErrors(async (request: Request) => {
-  const denied = await requireAuth(request);
-  if (denied) return denied;
+  const auth = await requireOwner(request);
+  if (!auth.ok) return auth.response;
   const status: SettingsStatus = {
     keys: {
       anthropic: getAnthropicApiKey() !== null,

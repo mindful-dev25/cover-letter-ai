@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { readPdf } from "../support/readPdf";
-import { addResume, BODY, JOB, loginFromScratch, resetTestData, useUniqueIp } from "./helpers";
+import { addResume, BODY, JOB, startAsGuest, resetTestData, useUniqueIp } from "./helpers";
 
 const SUBJECT = "Application for Senior Frontend Engineer – Acme";
 const EMAIL = [
@@ -36,7 +36,8 @@ const clipboard = async (page: Page) =>
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await loginFromScratch(page);
+  // As a guest: the daily limit applies (the owner has none).
+  await startAsGuest(page);
   await resetTestData(page);
   await page.evaluate(() => window.localStorage.clear());
   await addResume(page);

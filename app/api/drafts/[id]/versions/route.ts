@@ -1,5 +1,5 @@
 import { jsonError } from "@/lib/http/errors";
-import { isUuid, parseJsonBody, requireAuth } from "@/lib/http/route";
+import { isUuid, parseJsonBody, requireViewer } from "@/lib/http/route";
 import {
   buildEditedVersion,
   buildRestoredVersion,
@@ -7,7 +7,7 @@ import {
   withNewVersion,
   withUpdatedNewestVersion,
 } from "@/lib/letter/versions";
-import { createDraftRepo } from "@/lib/repos/drafts";
+import { draftRepoFor } from "@/lib/repos/drafts";
 import { EditVersionRequestSchema } from "@/lib/schemas/draft";
 import { withErrors } from "@/lib/http/handler";
 
@@ -18,14 +18,14 @@ import { withErrors } from "@/lib/http/handler";
  */
 export const POST = withErrors(
   async (request: Request, ctx: RouteContext<"/api/drafts/[id]/versions">) => {
-    const denied = await requireAuth(request);
-    if (denied) return denied;
+    const auth = await requireViewer(request);
+    if (!auth.ok) return auth.response;
     const { id } = await ctx.params;
     const parsed = await parseJsonBody(request, EditVersionRequestSchema);
     if (!parsed.ok) return parsed.response;
     const input = parsed.data;
 
-    const repo = createDraftRepo();
+    const repo = draftRepoFor(auth.viewer);
     const draft = isUuid(id) ? await repo.get(id) : null;
     if (!draft) return jsonError(404, "not_found", "This draft no longer exists.");
 

@@ -3,7 +3,7 @@ import {
   addResume,
   BODY,
   JOB,
-  loginFromScratch,
+  startAsGuest,
   queueClaude,
   resetTestData,
   REVISED_BODY,
@@ -31,7 +31,8 @@ async function createDraft(page: Page, resumeId: string, company: string, role: 
 
 test.beforeEach(async ({ page, context }) => {
   await useUniqueIp(context);
-  await loginFromScratch(page);
+  // As a guest: the daily limit applies (the owner has none).
+  await startAsGuest(page);
   await resetTestData(page);
   await page.evaluate(() => window.localStorage.clear());
 });

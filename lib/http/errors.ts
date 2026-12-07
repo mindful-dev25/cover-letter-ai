@@ -11,6 +11,3 @@ export function jsonError(
   const body: ApiError = { error, message, ...extra };
   return Response.json(body, { ...init, status });
 }
-
-export const unauthorized = () =>
-  jsonError(401, "unauthorized", "Your session has expired. Please log in again.");
