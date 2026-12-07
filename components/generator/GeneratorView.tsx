@@ -1,34 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, postJson } from "@/lib/http/client";
 import { humanizePair } from "@/lib/letter/versions";
 import { fieldErrors as toFieldErrors } from "@/lib/schemas/fieldErrors";
 import {
-  CLAUDE_MODELS,
   GenerateRequestSchema,
-  HUMANIZER_MODELS,
-  HUMANIZER_STRENGTHS,
   JOB_DESCRIPTION_LIMITS,
-  OUTPUT_TYPE_LABELS,
-  OUTPUT_TYPES,
-  READABILITY_LEVELS,
-  type ClaudeModel,
   type Draft,
   type HumanizeSettings,
-  type OutputType,
   type UsageStatus,
 } from "@/lib/schemas/draft";
 import type { Resume } from "@/lib/schemas/resume";
 import { formatNextAvailable, LimitBadge } from "./LimitBadge";
 import { NativeSelect } from "./NativeSelect";
+import { HumanizerFields, ModelField, OutputTypeField } from "./OptionFields";
 import { ResultPanel, type Flush, type VersionView } from "./ResultPanel";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GeneratorSettings } from "./settings";
 import { useHumanize } from "./useHumanize";
@@ -55,6 +47,54 @@ export function GeneratorView() {
   });
 
   const flushEditor = useRef<Flush | null>(null);
+
+  // `/?draft=<id>` opens a saved draft from History (FR-40); a new draft puts its id there too,
+  // so reloading the page keeps it. Plain `/` (the Generator link) starts fresh.
+  const draftParam = useSearchParams().get("draft");
+  const [opening, setOpening] = useState<{ text: string; error: boolean } | null>(null);
+  const shownDraftId = useRef<string | null>(null);
+  useEffect(() => {
+    shownDraftId.current = draft?.id ?? null;
+  }, [draft]);
+  const cancelHumanize = humanize.cancel;
+  useEffect(() => {
+    if (draftParam === shownDraftId.current) return;
+    let cancelled = false;
+    void (async () => {
+      // Keep any unsaved edit of the draft being replaced.
+      await flushEditor.current?.();
+      cancelHumanize();
+      if (cancelled) return;
+      if (!draftParam) {
+        setDraft(null);
+        setOpening(null);
+        return;
+      }
+      setDraft(null);
+      setOpening({ text: "Opening your draft…", error: false });
+      const result = await apiFetch<{ draft: Draft }>(
+        `/api/drafts/${encodeURIComponent(draftParam)}`,
+      );
+      if (cancelled) return;
+      if (!result.ok) {
+        return setOpening({
+          text:
+            result.status === 404
+              ? "This draft no longer exists. It may have been deleted."
+              : result.message,
+          error: true,
+        });
+      }
+      setOpening(null);
+      setDraft(result.data.draft);
+      setView("humanized");
+      // The job description comes back too, so a new draft for the same job is one click away.
+      setJobDescription(result.data.draft.jobDescription);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [draftParam, cancelHumanize]);
 
   function retryHumanize() {
     if (!draft) return;
@@ -124,7 +164,10 @@ export function GeneratorView() {
     setBusy(false);
     if (result.ok) {
       const created = result.data.draft;
+      shownDraftId.current = created.id;
+      window.history.replaceState(null, "", `/?draft=${created.id}`);
       setDraft(created);
+      setOpening(null);
       setView("humanized");
       setUsage(result.data.usage);
       // Only the body is humanized, after the Claude draft is already on screen (FR-21, FR-25).
@@ -223,106 +266,13 @@ export function GeneratorView() {
               </p>
             </div>
 
-            {/* 3. Output type */}
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium">Output type</legend>
-              <RadioGroup
-                value={settings.outputType}
-                onValueChange={(value) => update({ outputType: value as OutputType })}
-                className="flex gap-6"
-              >
-                {OUTPUT_TYPES.map((type) => (
-                  <div key={type} className="flex items-center gap-2">
-                    <RadioGroupItem value={type} id={fieldId(type)} />
-                    <Label htmlFor={fieldId(type)}>{OUTPUT_TYPE_LABELS[type]}</Label>
-                  </div>
-                ))}
-              </RadioGroup>
-            </fieldset>
-
-            {/* 4. Model */}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={fieldId("model")}>Claude model</Label>
-              <NativeSelect
-                id={fieldId("model")}
-                value={settings.model}
-                onChange={(e) => update({ model: e.target.value as ClaudeModel })}
-              >
-                {CLAUDE_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-
-            {/* 5. Humanizer */}
-            <div className="flex flex-col gap-3 rounded-lg border p-3">
-              <div className="flex items-center justify-between gap-3">
-                <Label htmlFor={fieldId("humanize")}>Humanize with Undetectable AI</Label>
-                <Switch
-                  id={fieldId("humanize")}
-                  checked={settings.humanize.enabled}
-                  onCheckedChange={(enabled) => updateHumanize({ enabled })}
-                />
-              </div>
-              {settings.humanize.enabled && (
-                <>
-                  <p className="text-xs text-muted-foreground">
-                    Only the 2–3 sentence body is sent; the greeting, link and sign-off stay as they
-                    are.
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={fieldId("readability")}>Readability</Label>
-                      <NativeSelect
-                        id={fieldId("readability")}
-                        value={settings.humanize.readability}
-                        onChange={(e) =>
-                          updateHumanize({
-                            readability: e.target.value as HumanizeSettings["readability"],
-                          })
-                        }
-                      >
-                        {READABILITY_LEVELS.map((v) => (
-                          <option key={v}>{v}</option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={fieldId("strength")}>Strength</Label>
-                      <NativeSelect
-                        id={fieldId("strength")}
-                        value={settings.humanize.strength}
-                        onChange={(e) =>
-                          updateHumanize({
-                            strength: e.target.value as HumanizeSettings["strength"],
-                          })
-                        }
-                      >
-                        {HUMANIZER_STRENGTHS.map((v) => (
-                          <option key={v}>{v}</option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor={fieldId("hmodel")}>Humanizer model</Label>
-                      <NativeSelect
-                        id={fieldId("hmodel")}
-                        value={settings.humanize.model}
-                        onChange={(e) =>
-                          updateHumanize({ model: e.target.value as HumanizeSettings["model"] })
-                        }
-                      >
-                        {HUMANIZER_MODELS.map((v) => (
-                          <option key={v}>{v}</option>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+            {/* 3–5. Output type, model, humanizer */}
+            <OutputTypeField
+              value={settings.outputType}
+              onChange={(outputType) => update({ outputType })}
+            />
+            <ModelField value={settings.model} onChange={(model) => update({ model })} />
+            <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
 
             {/* 6. Generate */}
             <div className="flex flex-col gap-3">
@@ -354,6 +304,7 @@ export function GeneratorView() {
       <ResultPanel
         draft={draft}
         busy={busy}
+        emptyNotice={opening}
         humanize={humanize.state}
         view={view}
         onViewChange={setView}

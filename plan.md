@@ -197,7 +197,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - **Tests:**
   - Unit: body splitting and replacing, the version builders, the autosave rule, the version shown, both routes (feedback and current text sent, the draft's model, no daily-limit use, deleted resume, Claude failure leaves the draft unchanged, in-place vs new edits, subject rules, restore), and humanizing an edited body.
   - E2E: revise twice with the request checked; revise after the daily limit is used up; a refusal, then Try again; autosave and Save updating one *Manual edit* version, then a new one after a revision; view and restore; a revision humanized again; humanizing a hand-edited letter keeps the edited sign-off, and **Humanize** is disabled without a greeting (acceptance 5, 6, 11).
-- Not yet: a saved draft can't be reopened in the Generator until History (Phase 7), so "come back to" an edit is checked through the API for now.
+- Coming back to a saved edit was checked through the API here; reopening a draft from History came in Phase 7.
 
 ### Phase 6 — Export and copy (FR-35 – FR-38)
 - **`pdf-lib` instead of `@react-pdf/renderer`** (both allowed by FR-37). It was already in the project for the test fixtures, is lighter, and gives exact control over margins, wrapping and the link. It is loaded only when **Download PDF** is clicked.
@@ -214,10 +214,15 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
   - E2E: the download event and file name, the PDF's text, page size and link; an unsaved edit is exported; A4 under `en-GB`; clipboard contents for each copy button; only *Copy all* for cover letters (acceptance 7).
 
 ### Phase 7 — History and Settings (FR-39 – FR-43)
-- `GET /api/drafts` returns `_index`; History page with search (company/role, filtered in the browser), newest first, delete with confirmation (FR-40, FR-41).
-- Opening a draft loads `/?draft=<id>` into the Generator with all versions.
-- Settings page: Undetectable credits, remaining drafts for this IP, default model/humanizer settings (stored in `localStorage`, same as FR-14) (FR-42). Note that API keys live in Netlify env vars (FR-43).
-- **Tests:** E2E: drafts appear in History, search filters, open → editable, delete removes it from the index and storage.
+- Routes:
+  - `GET /api/drafts` returns the History index (summaries, newest first); `DELETE /api/drafts/[id]` removes the draft and its index entry (204, or 404 for a missing or malformed id) (FR-41).
+  - `GET /api/settings` says only *whether* `ANTHROPIC_API_KEY` and `UNDETECTABLE_API_KEY` are set and whether `APP_PASSWORD` is on, plus the daily draft limit. Key values never leave the server (FR-43).
+- History page (`HistoryView`): search by company or role (every word must match, case ignored, filtered in the browser), newest first, with type, resume and date. **Delete** asks for confirmation, then shows a toast. An empty History links to the Generator (FR-40, FR-41).
+- Opening a draft: History links to `/?draft=<id>`. The Generator reads it with `useSearchParams` (inside `<Suspense>`, which Next 16's cache components require), saves pending edits, then loads the draft with all its versions and fills in its job description. A deleted draft gets a clear message. After **Generate**, the address becomes `/?draft=<new id>` (`history.replaceState`), so a reload keeps the draft. The *Generator* link in the menu starts fresh.
+- Settings page (`SettingsView`): drafts left for this IP, Undetectable credits (base + boost, with **Refresh**), which keys are set (with where to set them in Netlify), and the defaults: output type, Claude model and humanizer settings (FR-42). The defaults use the same `localStorage` entry as the Generator (FR-14), so a change in either place is what the next visit starts with. The fields are shared components (`OptionFields`), so both pages show the same labels.
+- **Tests:**
+  - Unit: listing, empty list, delete (draft and index entry gone, 404s), key status without values, the search filter.
+  - E2E: newest first and search; open from History, then revise and edit; reload after Generate keeps the draft; a deleted draft's message; delete with confirmation; empty History; Settings shows credits, drafts left and key status; defaults set in Settings are used by the Generator.
 
 ### Phase 8 — Hardening and release (NFR-2 – NFR-9)
 - Error handling pass: every API route returns `{ error, message }`; the UI keeps inputs on failure (NFR-6).

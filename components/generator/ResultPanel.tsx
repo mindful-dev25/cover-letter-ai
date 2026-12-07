@@ -26,6 +26,8 @@ type Props = {
   draft: Draft | null;
   /** A new draft is being generated. */
   busy: boolean;
+  /** Shown instead of the placeholder while there is no draft: opening one, or why it failed. */
+  emptyNotice?: { text: string; error: boolean } | null;
   humanize: HumanizeState;
   view: VersionView;
   onViewChange: (view: VersionView) => void;
@@ -66,11 +68,24 @@ export function ResultPanel(props: Props) {
   if (!draft || !shown || !pair) {
     return (
       <ResultCard draft={null}>
-        <p role={busy ? "status" : undefined} className="text-sm text-muted-foreground">
-          {busy
-            ? "Writing your draft… this usually takes under 15 seconds."
-            : "Your draft will appear here after you generate it."}
-        </p>
+        {busy ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            Writing your draft… this usually takes under 15 seconds.
+          </p>
+        ) : props.emptyNotice ? (
+          <p
+            role={props.emptyNotice.error ? "alert" : "status"}
+            className={
+              props.emptyNotice.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"
+            }
+          >
+            {props.emptyNotice.text}
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Your draft will appear here after you generate it.
+          </p>
+        )}
       </ResultCard>
     );
   }
