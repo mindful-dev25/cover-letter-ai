@@ -45,7 +45,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 - **FR-1** Logging in is optional. There are no accounts or sign-up; there are two kinds of user:
   - the **owner**, who logs in with the one password in the environment variable `APP_PASSWORD`, and has no daily limit (FR-44);
-  - **guests**: everyone else. Each guest browser gets its own signed, HTTP-only guest cookie (one year, renewed on each visit) on its first request, and with it its own separate resumes, drafts and History. A guest never sees the owner's data or another guest's, and the owner doesn't see guests' data. Guests have the daily limit (FR-44).
+  - **guests**: everyone else. Each guest browser gets its own HTTP-only guest cookie holding a random, unguessable id (one year, renewed on each visit) on its first request, and with it its own separate resumes, drafts and History. A guest never sees the owner's data or another guest's, and the owner doesn't see guests' data. Guests have the daily limit (FR-44).
 
   `APP_PASSWORD` is optional: when it is empty, nobody can log in, everyone is a guest (including on Netlify), and the server logs a warning at startup.
 - **FR-2** After a correct password the owner gets a signed, HTTP-only session cookie (e.g. 30 days). The login page is reached from a **Log in** link in the header and offers **Continue as a guest**. Owner-only API routes (Settings' key status and Undetectable credits) answer 403 to guests when a password is set.
@@ -246,7 +246,7 @@ Version object:
 
 **Store `auth`.** Counts of failed logins per IP, with timestamps, for the rate limit in FR-4.
 
-**Guest data.** In the `resumes` and `drafts` stores, a guest's keys are prefixed with `guests/<guest id>/` (the id is a UUID in the signed guest cookie). The owner's keys have no prefix, so data saved before guests existed stays the owner's, and the owner's lists skip `guests/` keys. Guest data is not cleaned up automatically.
+**Guest data.** In the `resumes` and `drafts` stores, a guest's keys are prefixed with `guests/<guest id>/` (the id is the random UUID in the guest cookie). The owner's keys have no prefix, so data saved before guests existed stays the owner's, and the owner's lists skip `guests/` keys. Guest data is not cleaned up automatically.
 
 **Store `usage`.** One key per IP address (the IP made key-safe, e.g. `:` replaced for IPv6), value `{ generations: ISO-8601 string[] }`. Each entry is the time of a guest's successful Generate or revision. Used for the daily limit in FR-44 – FR-50. Entries older than 24 hours are removed on each write.
 

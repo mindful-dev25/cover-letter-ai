@@ -1,17 +1,19 @@
 // @vitest-environment node
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSessionToken, SESSION_COOKIE } from "@/lib/auth/session";
-import { createGuestToken, GUEST_COOKIE, verifyGuestToken } from "@/lib/auth/viewer";
+import { GUEST_COOKIE, isGuestId } from "@/lib/auth/guestCookie";
+import * as storage from "@/lib/storage";
 import { proxy } from "@/proxy";
 
 beforeEach(() => {
-  vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "pw");
-  vi.stubEnv("SESSION_SECRET", "s".repeat(40));
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
+const ID = "0b7f3e2a-5c1d-4e8f-9a6b-2d4c8e1f3a5b";
 const req = (path: string, cookies: Record<string, string> = {}) => {
   const cookie = Object.entries(cookies)
     .map(([k, v]) => `${k}=${v}`)
@@ -25,67 +27,43 @@ const setGuestCookie = (res: Response) =>
   (res.headers.get("set-cookie") ?? "").match(new RegExp(`${GUEST_COOKIE}=([^;]+)`))?.[1];
 
 describe("proxy (logging in is optional, FR-1 – FR-4)", () => {
-  it("gives a first-time visitor a guest cookie, on this request and in the response", async () => {
-    for (const path of ["/", "/history", "/api/resumes"]) {
-      const res = await proxy(req(path, { other: "1" }));
+  it("gives a first-time visitor a guest cookie, on this request and in the response", () => {
+    for (const path of ["/", "/login", "/history", "/api/resumes"]) {
+      const res = proxy(req(path, { other: "1" }));
       expect(passes(res)).toBe(true);
-      const token = setGuestCookie(res);
-      expect(await verifyGuestToken(token)).toMatch(/^[0-9a-f-]{36}$/);
-      expect(forwardedCookies(res)).toContain(`${GUEST_COOKIE}=${token}`);
+      const id = setGuestCookie(res);
+      expect(isGuestId(id)).toBe(true);
+      expect(forwardedCookies(res)).toContain(`${GUEST_COOKIE}=${id}`);
       expect(forwardedCookies(res)).toContain("other=1");
     }
   });
 
-  it("gives each new visitor a different guest id", async () => {
-    const a = await verifyGuestToken(setGuestCookie(await proxy(req("/"))));
-    const b = await verifyGuestToken(setGuestCookie(await proxy(req("/"))));
-    expect(a).not.toBe(b);
+  it("gives each new visitor a different guest id", () => {
+    expect(setGuestCookie(proxy(req("/")))).not.toBe(setGuestCookie(proxy(req("/"))));
   });
 
-  it("keeps a guest's cookie, renewing it on page visits only", async () => {
-    const token = await createGuestToken();
-    const page = await proxy(req("/resumes", { [GUEST_COOKIE]: token }));
+  it("keeps a guest's cookie, renewing it on page visits only", () => {
+    const page = proxy(req("/resumes", { [GUEST_COOKIE]: ID }));
     expect(passes(page)).toBe(true);
-    expect(setGuestCookie(page)).toBe(token);
+    expect(setGuestCookie(page)).toBe(ID);
     expect(forwardedCookies(page)).toBe("");
-    const api = await proxy(req("/api/resumes", { [GUEST_COOKIE]: token }));
+    const api = proxy(req("/api/resumes", { [GUEST_COOKIE]: ID }));
     expect(passes(api)).toBe(true);
     expect(setGuestCookie(api)).toBeUndefined();
   });
 
-  it("replaces a forged or broken guest cookie with a new one", async () => {
-    const res = await proxy(req("/", { [GUEST_COOKIE]: "forged" }));
-    const token = setGuestCookie(res);
-    expect(token).not.toBe("forged");
-    expect(await verifyGuestToken(token)).not.toBeNull();
-    expect(forwardedCookies(res)).not.toContain(`${GUEST_COOKIE}=forged`);
+  it("replaces a malformed guest cookie with a new one", () => {
+    const res = proxy(req("/", { [GUEST_COOKIE]: "../owner" }));
+    expect(isGuestId(setGuestCookie(res))).toBe(true);
+    expect(forwardedCookies(res)).not.toContain(`${GUEST_COOKIE}=../owner`);
   });
 
-  it("shows guests the login page, and sends the owner away from it", async () => {
-    expect(passes(await proxy(req("/login")))).toBe(true);
-    const token = await createSessionToken();
-    const res = await proxy(req("/login", { [SESSION_COOKIE]: token }));
-    expect(res.headers.get("location")).toBe("http://localhost/");
-  });
-
-  it("lets the owner through without a guest cookie", async () => {
-    const token = await createSessionToken();
-    const res = await proxy(req("/resumes", { [SESSION_COOKIE]: token }));
-    expect(passes(res)).toBe(true);
-    expect(setGuestCookie(res)).toBeUndefined();
-  });
-
-  it("treats a bad session token as a guest", async () => {
-    const res = await proxy(req("/api/resumes", { [SESSION_COOKIE]: "bad" }));
-    expect(passes(res)).toBe(true);
-    expect(setGuestCookie(res)).toBeDefined();
-  });
-
-  it("makes everyone a guest when no APP_PASSWORD is set, with no login page", async () => {
-    vi.stubEnv("APP_PASSWORD", "");
-    const res = await proxy(req("/resumes"));
-    expect(passes(res)).toBe(true);
-    expect(setGuestCookie(res)).toBeDefined();
-    expect((await proxy(req("/login"))).headers.get("location")).toBe("http://localhost/");
+  it("never touches storage, so it works as a Netlify Edge Function", () => {
+    const spy = vi.spyOn(storage, "getKeyValueStore");
+    vi.stubEnv("SESSION_SECRET", "");
+    vi.stubEnv("STORAGE_DRIVER", "file");
+    proxy(req("/", { cla_session: "anything" }));
+    proxy(req("/api/resumes", { [GUEST_COOKIE]: ID }));
+    expect(spy).not.toHaveBeenCalled();
   });
 });

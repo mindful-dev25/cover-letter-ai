@@ -45,7 +45,7 @@ export async function verifySessionToken(token: string | undefined | null): Prom
   }
 }
 
-/** Cookie settings for the session and guest cookies (HTTP-only, so page scripts can't read them). */
+/** Cookie settings for the session cookie (HTTP-only, so page scripts can't read them). */
 export function sessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
   return {
     httpOnly: true,
