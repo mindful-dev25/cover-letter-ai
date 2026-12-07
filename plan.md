@@ -20,7 +20,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
 | PDF text extraction | `pdfjs-dist` in the browser | FR-6 |
 | LLM | `@anthropic-ai/sdk` (server only) | CL-1 – CL-7 |
 | Humanizer | Undetectable AI REST API via `fetch` (server only) | FR-21 – FR-27 |
-| PDF export | `@react-pdf/renderer` in the browser | FR-35 – FR-37 |
+| PDF export | `pdf-lib` in the browser, loaded on demand | FR-35 – FR-37 |
 | Unit tests | Vitest | |
 | End-to-end tests | Playwright, with a local mock server for Claude and Undetectable AI | |
 | Lint / format | ESLint (Next config) + Prettier | |
@@ -68,8 +68,7 @@ cover-letter-ai/
 │  ├─ ui/                           # shadcn/ui generated
 │  ├─ resumes/ (UploadDropzone, ResumeForm, ResumeList, DuplicateDialog)
 │  ├─ generator/ (InputsPanel, ResultPanel, LetterEditor, FeedbackBox,
-│  │              VersionHistory, VersionToggle, LimitBadge, ExportButtons)
-│  └─ pdf/LetterDocument.tsx        # @react-pdf/renderer template
+│                 VersionHistory, VersionToggle, LimitBadge, ExportButtons)
 ├─ lib/
 │  ├─ auth/ (session.ts, password.ts, loginRateLimit.ts)
 │  ├─ storage/ (types.ts, blobsStore.ts, memoryStore.ts, fileStore.ts, index.ts)
@@ -80,7 +79,7 @@ cover-letter-ai/
 │  ├─ letter/ (templates.ts, fileName.ts)
 │  ├─ limits/dailyLimit.ts
 │  ├─ http/ (clientIp.ts, errors.ts)
-│  └─ pdf/extractText.ts            # browser-only pdf.js wrapper
+│  └─ pdf/ (extractText.ts, layout.ts, letterPdf.ts)  # pdf.js reading, pdf-lib export
 ├─ proxy.ts                         # session check (Next.js 16 name for middleware)
 ├─ tests/
 │  ├─ unit/…                        # Vitest
@@ -201,10 +200,18 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - Not yet: a saved draft can't be reopened in the Generator until History (Phase 7), so "come back to" an edit is checked through the API for now.
 
 ### Phase 6 — Export and copy (FR-35 – FR-38)
-- `components/pdf/LetterDocument.tsx`: Letter/A4 page (paper size follows the browser locale, US → Letter), 1-inch margins, 11 pt standard font, `Subject:` line for emails, clickable portfolio `Link`.
-- Download button: lazy-load `@react-pdf/renderer`, build a blob, save with the FR-36 file name.
-- Copy buttons: *Copy subject*, *Copy body*, *Copy all* with a toast (FR-38).
-- **Tests:** unit test for the file name; E2E: download event, file name correct, PDF text (parsed with pdf.js in the test) contains the letter and the URL; clipboard contents (acceptance 7).
+- **`pdf-lib` instead of `@react-pdf/renderer`** (both allowed by FR-37). It was already in the project for the test fixtures, is lighter, and gives exact control over margins, wrapping and the link. It is loaded only when **Download PDF** is clicked.
+- `lib/pdf/layout.ts` (pure, unit-tested):
+  - word wrapping, breaking words longer than a line;
+  - links: any `http(s)://` or `www.` word becomes a link, with punctuation such as the final "." kept outside;
+  - text clean-up for the standard fonts: characters they can't draw are replaced by a plain equivalent, then the letter without its accent, then "?";
+  - paper size from the browser locale: US Letter for the US and nearby countries (including a bare `en`), A4 elsewhere.
+- `lib/pdf/letterPdf.ts`: 11 pt Helvetica, 1-inch margins, 15.5 pt line height, more pages when needed, `Subject:` (bold label) at the top for emails. Links are dark blue, underlined and clickable. Title and author are set in the PDF's properties.
+- `lib/letter/fileName.ts` (FR-36): `<Applicant name> - <Company> - <Role> - Cover Letter.pdf` / `- Email.pdf`. Unknown parts are left out, characters that are unsafe in file names are removed, and each part is limited to 60 characters.
+- `ExportButtons`: **Download PDF**, *Copy subject* and *Copy body* (emails), *Copy all* (both types; for emails it is `Subject: …`, a blank line, then the letter), with a toast. They export **what's on screen**, including unsaved edits. *Copy body* is the letter without the subject, ready to paste into an email. None of this uses a daily draft.
+- **Tests:**
+  - Unit: file names, wrapping, links, text clean-up, paper size, and the PDF itself read back with pdf.js (text, page size, link target, title, page breaks, unsupported characters). `tests/support/readPdf.ts` is shared with the end-to-end tests.
+  - E2E: the download event and file name, the PDF's text, page size and link; an unsaved edit is exported; A4 under `en-GB`; clipboard contents for each copy button; only *Copy all* for cover letters (acceptance 7).
 
 ### Phase 7 — History and Settings (FR-39 – FR-43)
 - `GET /api/drafts` returns `_index`; History page with search (company/role, filtered in the browser), newest first, delete with confirmation (FR-40, FR-41).

@@ -10,6 +10,7 @@ import { splitLetter } from "@/lib/letter/split";
 import { humanizePair, shownVersion } from "@/lib/letter/versions";
 import { CLAUDE_MODELS, OUTPUT_TYPE_LABELS, type Draft } from "@/lib/schemas/draft";
 import { cn } from "@/lib/utils";
+import { ExportButtons } from "./ExportButtons";
 import { FeedbackBox } from "./FeedbackBox";
 import { LetterEditor } from "./LetterEditor";
 import type { HumanizeState } from "./useHumanize";
@@ -189,6 +190,12 @@ export function ResultPanel(props: Props) {
           body, so the app can find the body. Put them back to humanize this version.
         </p>
       )}
+      <ExportButtons
+        draft={draft}
+        subject={editor.values.subject}
+        text={editor.values.text}
+        disabled={busy}
+      />
       <FeedbackBox
         busy={revising}
         disabled={busy || restoring || humanize.status === "running"}
