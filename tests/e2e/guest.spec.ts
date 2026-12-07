@@ -106,3 +106,20 @@ test("logging in gives unlimited drafts; logging out returns to the guest space"
   await expect(page.getByTestId("limit-badge")).toHaveText("3 of 3 drafts left today");
   expect(await resumeLabels(page)).toEqual(["Guest resume"]);
 });
+
+test("a stale guest cookie from an older version still loads the Generator", async ({
+  page,
+  context,
+}) => {
+  await context.clearCookies();
+  // The signed format an earlier version used: no longer a valid guest id.
+  await context.addCookies([
+    { name: "cla_guest", value: "eyJhbGciOiJIUzI1NiJ9.eyJnaWQiOiJ4In0.sig", url: page.url() },
+  ]);
+  await page.goto("/");
+  await expect(page.getByText("No resumes yet.")).toBeVisible();
+  await expect(page.getByTestId("limit-badge")).toHaveText("3 of 3 drafts left today");
+  await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
+  const cookie = (await context.cookies()).find((c) => c.name === "cla_guest");
+  expect(cookie?.value).toMatch(/^[0-9a-f-]{36}$/);
+});

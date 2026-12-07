@@ -1,5 +1,7 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import type { z } from "zod";
+import { GUEST_COOKIE, guestCookieOptions, newGuestId } from "@/lib/auth/guestCookie";
 import { getViewer, type Viewer } from "@/lib/auth/viewer";
 import { isAuthEnabled } from "@/lib/config";
 import { fieldErrors } from "@/lib/schemas/fieldErrors";
@@ -11,20 +13,18 @@ type ViewerCheck = { ok: true; viewer: Viewer } | { ok: false; response: Respons
  * Works out who is asking: the owner or a guest (lib/auth/viewer.ts). Route handlers do this
  * themselves; the proxy is not the only guard. Also marks the handler as per-request, so a GET
  * handler is never prerendered at build time.
+ *
+ * A request with no usable guest cookie starts a new guest here, and the answer sets the cookie.
+ * The proxy normally hands one over first, but that can't be relied on everywhere (on Netlify
+ * the proxy runs as an Edge Function, and a cookie from an older version may be left over).
  */
 export async function requireViewer(request: Request): Promise<ViewerCheck> {
   await connection();
   const viewer = await getViewer(request);
   if (viewer) return { ok: true, viewer };
-  // Only without the proxy's guest cookie (cookies blocked). Reloading the page fixes it.
-  return {
-    ok: false,
-    response: jsonError(
-      401,
-      "unauthorized",
-      "Your browser session is missing. Reload the page, and allow cookies for this site.",
-    ),
-  };
+  const id = newGuestId();
+  (await cookies()).set(GUEST_COOKIE, id, guestCookieOptions());
+  return { ok: true, viewer: { kind: "guest", id } };
 }
 
 /**

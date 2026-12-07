@@ -8,7 +8,12 @@ import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
 import { DEFAULT_HUMANIZE } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
-import { actAs, guest, OWNER } from "./helpers/viewer";
+import { actAs, guest, OWNER, setCookies } from "./helpers/viewer";
+
+vi.mock("next/headers", async () => {
+  const { cookieJar } = await import("@/tests/unit/helpers/viewer");
+  return { cookies: async () => cookieJar };
+});
 
 vi.mock("@/lib/auth/viewer", async (original) => {
   const { currentViewer } = await import("@/tests/unit/helpers/viewer");
@@ -167,11 +172,20 @@ describe("POST /api/generate", () => {
     expect((await generate("8.8.8.8")).status).toBe(404);
   });
 
-  it("refuses requests without a viewer (no guest cookie)", async () => {
+  it("starts a new guest when no guest cookie arrives", async () => {
     actAs(null);
+    setCookies.length = 0;
+    // A new, empty space: the first guest's resume isn't there.
     const response = await generate("9.9.9.9");
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(404);
     expect(create).not.toHaveBeenCalled();
+    expect(setCookies).toEqual([
+      {
+        name: "cla_guest",
+        value: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        options: expect.objectContaining({ httpOnly: true }),
+      },
+    ]);
   });
 
   it("doesn't use a slot when Claude fails (FR-45)", async () => {

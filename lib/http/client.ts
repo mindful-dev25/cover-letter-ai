@@ -19,8 +19,6 @@ export async function apiFetch<T>(url: string, init?: RequestInit): Promise<ApiR
     if (response.status === 204) return { ok: true, data: undefined as T };
     const body = await response.json().catch(() => null);
     if (response.ok) return { ok: true, data: body as T };
-    // Session expired: reloading lets the proxy send us to the login page and back.
-    if (response.status === 401) window.location.reload();
     return {
       ok: false,
       status: response.status,

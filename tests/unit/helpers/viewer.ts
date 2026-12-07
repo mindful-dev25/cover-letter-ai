@@ -12,3 +12,11 @@ export const actAs = (viewer: Viewer | null) => {
   current = viewer;
 };
 export const currentViewer = () => current;
+
+/** Cookies set through `next/headers` by files that mock it with `cookieJar`. */
+export const setCookies: Array<{ name: string; value: string; options: unknown }> = [];
+export const cookieJar = {
+  set: (name: string, value: string, options?: unknown) => {
+    setCookies.push({ name, value, options });
+  },
+};

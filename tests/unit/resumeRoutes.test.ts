@@ -4,7 +4,12 @@ import * as item from "@/app/api/resumes/[id]/route";
 import * as collection from "@/app/api/resumes/route";
 import { createResumeRepo } from "@/lib/repos/resumes";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
-import { actAs, guest, OWNER } from "./helpers/viewer";
+import { actAs, guest, OWNER, setCookies } from "./helpers/viewer";
+
+vi.mock("next/headers", async () => {
+  const { cookieJar } = await import("@/tests/unit/helpers/viewer");
+  return { cookies: async () => cookieJar };
+});
 
 vi.mock("@/lib/auth/viewer", async (original) => {
   const { currentViewer } = await import("@/tests/unit/helpers/viewer");
@@ -81,9 +86,14 @@ describe("resume API", () => {
     expect((await item.PATCH(json("PATCH", { label: "x" }), ctx("nope"))).status).toBe(404);
   });
 
-  it("refuses requests without a browser session (no guest cookie)", async () => {
+  it("starts a new guest, with an empty list, when no guest cookie arrives", async () => {
+    await createResumeRepo().create(valid);
     actAs(null);
-    expect((await collection.GET(new Request("http://localhost/api/resumes"))).status).toBe(401);
+    setCookies.length = 0;
+    const response = await collection.GET(new Request("http://localhost/api/resumes"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).resumes).toEqual([]);
+    expect(setCookies.map((c) => c.name)).toEqual(["cla_guest"]);
   });
 
   it("keeps a guest's resumes apart from the owner's", async () => {
