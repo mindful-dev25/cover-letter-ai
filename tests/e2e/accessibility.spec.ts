@@ -67,6 +67,11 @@ test("the Generator, empty and with a draft", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Job description")).toBeVisible();
   await expectNoViolations(page, "generator without resumes");
+  const humanize = page.getByRole("switch", { name: "Humanize with Undetectable AI" });
+  await humanize.click();
+  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
+  await expectNoViolations(page, "humanizer modes");
+  await humanize.click();
 
   await addResume(page);
   await generate(page);

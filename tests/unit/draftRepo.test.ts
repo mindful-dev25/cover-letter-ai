@@ -13,6 +13,7 @@ function makeDraft(createdAt: string, overrides: Partial<Draft> = {}): Draft {
     resumeLabel: "Frontend",
     applicantName: "Alex Example",
     portfolioUrl: "https://alex.example.com",
+    questions: [],
     jobDescription: "A job",
     company: "Acme",
     role: "Engineer",
@@ -94,5 +95,34 @@ describe("draft repository", () => {
     expect(await createMemoryStore("drafts").getJSON(DRAFT_INDEX_KEY)).toMatchObject({
       drafts: [expect.objectContaining({ company: "Acme" })],
     });
+  });
+});
+
+describe("a missing drafts index", () => {
+  beforeEach(() => resetMemoryStores());
+
+  it("is rebuilt from the drafts, so a draft saved without its index still shows", async () => {
+    const store = createMemoryStore("drafts");
+    const older = makeDraft("2026-12-01T10:00:00.000Z");
+    const newer = makeDraft("2026-12-02T10:00:00.000Z");
+    // As if a save stopped after writing the drafts but before writing the index.
+    await store.setJSON(older.id, older);
+    await store.setJSON(newer.id, newer);
+    await store.setJSON("not-a-draft", { nope: true });
+    const repo = createDraftRepo(store);
+    expect((await repo.list()).map((d) => d.id)).toEqual([newer.id, older.id]);
+
+    // The next change writes a full index again.
+    const third = makeDraft("2026-12-03T10:00:00.000Z");
+    await repo.save(third);
+    expect(
+      ((await store.getJSON(DRAFT_INDEX_KEY)) as { drafts: Array<{ id: string }> }).drafts.map(
+        (d) => d.id,
+      ),
+    ).toEqual([third.id, newer.id, older.id]);
+  });
+
+  it("is empty with no drafts", async () => {
+    expect(await createDraftRepo(createMemoryStore("drafts")).list()).toEqual([]);
   });
 });

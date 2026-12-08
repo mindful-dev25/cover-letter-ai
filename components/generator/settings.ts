@@ -32,7 +32,13 @@ const modelIds = CLAUDE_MODELS.map((m) => m.id) as [ClaudeModel, ...ClaudeModel[
 const StoredSchema = z.object({
   outputType: z.enum(OUTPUT_TYPES).catch(DEFAULT_SETTINGS.outputType),
   model: z.enum(modelIds).catch(DEFAULT_SETTINGS.model),
-  humanize: HumanizeSettingsSchema.catch(DEFAULT_SETTINGS.humanize),
+  // The switch and the mode (model) are remembered; readability and strength are always
+  // Undetectable's defaults, even when an older version saved others.
+  humanize: HumanizeSettingsSchema.transform((h) => ({
+    ...DEFAULT_HUMANIZE,
+    enabled: h.enabled,
+    model: h.model,
+  })).catch(DEFAULT_SETTINGS.humanize),
   resumeId: z.string().nullable().catch(null),
 });
 

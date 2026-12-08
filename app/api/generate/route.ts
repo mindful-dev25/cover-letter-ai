@@ -79,6 +79,12 @@ export const POST = withErrors(async (request: Request) => {
         createdAt: now,
       },
     ],
+    // Questions found in the job description, to answer later (FR-51).
+    questions: letter.questions.map((question) => ({
+      id: crypto.randomUUID(),
+      question,
+      answer: "",
+    })),
     createdAt: now,
     updatedAt: now,
   };

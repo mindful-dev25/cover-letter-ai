@@ -21,8 +21,24 @@ const toSummary = (d: Draft): DraftSummary => DraftSummarySchema.parse(d);
  */
 export function createDraftRepo(store: KeyValueStore = getKeyValueStore("drafts")) {
   async function readIndex(): Promise<DraftSummary[]> {
-    const parsed = IndexSchema.safeParse(await store.getJSON(DRAFT_INDEX_KEY));
+    const raw = await store.getJSON(DRAFT_INDEX_KEY);
+    if (raw === null) return rebuildIndex();
+    const parsed = IndexSchema.safeParse(raw);
     return parsed.success ? parsed.data.drafts : [];
+  }
+
+  /**
+   * The summaries worked out from the drafts themselves. Used when the index is missing, e.g.
+   * when a save stopped after the draft was written but before its index was, so those drafts
+   * still show up in History. Written back by the next change.
+   */
+  async function rebuildIndex(): Promise<DraftSummary[]> {
+    const keys = (await store.listKeys()).filter((k) => k !== DRAFT_INDEX_KEY);
+    const drafts = await Promise.all(keys.map(get));
+    return drafts
+      .filter((d): d is Draft => d !== null)
+      .map(toSummary)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async function writeIndex(update: (drafts: DraftSummary[]) => DraftSummary[]) {

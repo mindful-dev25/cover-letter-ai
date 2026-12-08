@@ -6,6 +6,32 @@ import { assertValidKey, type KeyValueStore, type StoreName } from "./types";
 const toFileName = (key: string) => `${encodeURIComponent(key)}.json`;
 const fromFileName = (file: string) => decodeURIComponent(file.slice(0, -".json".length));
 
+/** Error codes Windows gives while antivirus or the search indexer briefly holds a new file. */
+const BUSY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_DELAYS_MS = [10, 20, 40, 80, 160, 320, 640, 1000];
+
+/**
+ * Renames `from` to `to`, waiting and retrying while Windows reports the file as busy. Right
+ * after a file is written, antivirus or the indexer may have it open for a moment, and the
+ * rename then fails with EPERM even though nothing is wrong.
+ */
+export async function renameWithRetry(
+  from: string,
+  to: string,
+  move: (from: string, to: string) => Promise<void> = rename,
+  delays: readonly number[] = RENAME_DELAYS_MS,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await move(from, to);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (!BUSY_CODES.has(code) || attempt >= delays.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+    }
+  }
+}
+
 /** Stores each key as a JSON file under `<baseDir>/<store>/`. For local development and tests. */
 export function createFileStore(name: StoreName, baseDir: string): KeyValueStore {
   const dir = path.resolve(baseDir, name);
@@ -28,7 +54,12 @@ export function createFileStore(name: StoreName, baseDir: string): KeyValueStore
       const target = fileFor(key);
       const temp = `${target}.${process.pid}.${Date.now()}.tmp`;
       await writeFile(temp, JSON.stringify(value), "utf8");
-      await rename(temp, target);
+      try {
+        await renameWithRetry(temp, target);
+      } catch (error) {
+        await rm(temp, { force: true });
+        throw error;
+      }
     },
     async setJSONIfAbsent(key, value) {
       assertValidKey(key);

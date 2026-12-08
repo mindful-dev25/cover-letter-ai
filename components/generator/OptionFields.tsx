@@ -6,11 +6,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
   CLAUDE_MODELS,
-  HUMANIZER_MODELS,
-  HUMANIZER_STRENGTHS,
+  HUMANIZER_MODES,
   OUTPUT_TYPE_LABELS,
   OUTPUT_TYPES,
-  READABILITY_LEVELS,
   type ClaudeModel,
   type HumanizeSettings,
   type OutputType,
@@ -68,7 +66,10 @@ export function ModelField({
   );
 }
 
-/** The humanizer switch and, when on, its three options (FR-13 item 5). */
+/**
+ * The humanizer switch and, when it's on, its mode (FR-13): Basic, Stealth or Undetectable, as
+ * on undetectable.ai. Readability and strength aren't offered; drafts use their defaults.
+ */
 export function HumanizerFields({
   value,
   onChange,
@@ -77,25 +78,6 @@ export function HumanizerFields({
   onChange: (patch: Partial<HumanizeSettings>) => void;
 }) {
   const id = useId();
-  const select = <K extends "readability" | "strength" | "model">(
-    key: K,
-    label: string,
-    options: readonly HumanizeSettings[K][],
-  ) => (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={`${id}-${key}`}>{label}</Label>
-      <NativeSelect
-        id={`${id}-${key}`}
-        value={value[key]}
-        onChange={(e) => onChange({ [key]: e.target.value } as Partial<HumanizeSettings>)}
-      >
-        {options.map((v) => (
-          <option key={v}>{v}</option>
-        ))}
-      </NativeSelect>
-    </div>
-  );
-
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-3">
       <div className="flex items-center justify-between gap-3">
@@ -107,16 +89,35 @@ export function HumanizerFields({
         />
       </div>
       {value.enabled && (
-        <>
-          <p className="text-xs text-muted-foreground">
-            Only the 2–3 sentence body is sent; the greeting, link and sign-off stay as they are.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {select("readability", "Readability", READABILITY_LEVELS)}
-            {select("strength", "Strength", HUMANIZER_STRENGTHS)}
-            {select("model", "Humanizer model", HUMANIZER_MODELS)}
-          </div>
-        </>
+        <fieldset>
+          <legend className="sr-only">Humanizer mode</legend>
+          <RadioGroup
+            value={value.model}
+            onValueChange={(model) => onChange({ model: model as HumanizeSettings["model"] })}
+            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+          >
+            {HUMANIZER_MODES.map((mode) => (
+              <Label
+                key={mode.model}
+                htmlFor={`${id}-${mode.model}`}
+                className="flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 font-normal transition-colors hover:bg-accent has-data-checked:border-primary has-data-checked:bg-primary/5"
+              >
+                <RadioGroupItem
+                  value={mode.model}
+                  id={`${id}-${mode.model}`}
+                  aria-describedby={`${id}-${mode.model}-hint`}
+                  className="mt-0.5"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium">{mode.label}</span>
+                  <span id={`${id}-${mode.model}-hint`} className="text-xs text-muted-foreground">
+                    {mode.hint}
+                  </span>
+                </span>
+              </Label>
+            ))}
+          </RadioGroup>
+        </fieldset>
       )}
     </div>
   );

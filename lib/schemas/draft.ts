@@ -27,6 +27,22 @@ export const READABILITY_LEVELS = [
 export const HUMANIZER_STRENGTHS = ["Quality", "Balanced", "More Human"] as const;
 export const HUMANIZER_MODELS = ["v2", "v11", "v11sr"] as const;
 
+/**
+ * The humanizer modes offered, named as on undetectable.ai's own humanizer page. Each is one of
+ * the API's models (Humanization API v2): v2 "medium humanization", v11 "high humanization",
+ * v11sr "best humanization", slightly slower. The API docs don't name the modes; this mapping
+ * pairs them by strength. Readability and strength stay at their defaults.
+ */
+export const HUMANIZER_MODES = [
+  { model: "v2", label: "Basic", hint: "Light rewrite" },
+  { model: "v11", label: "Stealth", hint: "Bypasses most detectors" },
+  { model: "v11sr", label: "Undetectable", hint: "Strongest, a little slower" },
+] as const satisfies ReadonlyArray<{
+  model: (typeof HUMANIZER_MODELS)[number];
+  label: string;
+  hint: string;
+}>;
+
 export const HumanizeSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   readability: z.enum(READABILITY_LEVELS),
@@ -86,6 +102,24 @@ export const DraftVersionSchema = z.object({
 });
 export type DraftVersion = z.infer<typeof DraftVersionSchema>;
 
+/** Limits for application questions (FR-51). */
+export const QUESTION_LIMITS = {
+  maxQuestions: 15,
+  questionChars: 1_000,
+  answerChars: 5_000,
+} as const;
+
+/**
+ * A question the application asks, found in the job description or added by the applicant,
+ * with its answer: "" until Claude answers it, then editable (FR-51 – FR-55).
+ */
+export const DraftQuestionSchema = z.object({
+  id: z.uuid(),
+  question: z.string(),
+  answer: z.string(),
+});
+export type DraftQuestion = z.infer<typeof DraftQuestionSchema>;
+
 export const DraftSchema = z.object({
   id: z.uuid(),
   resumeId: z.uuid().nullable(),
@@ -101,6 +135,8 @@ export const DraftSchema = z.object({
   humanize: HumanizeSettingsSchema,
   currentVersionId: z.uuid(),
   versions: z.array(DraftVersionSchema).min(1),
+  /** Application questions and answers; drafts saved before them have none. */
+  questions: z.array(DraftQuestionSchema).default([]),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
@@ -118,6 +154,13 @@ export const DraftSummarySchema = DraftSchema.pick({
   updatedAt: true,
 });
 export type DraftSummary = z.infer<typeof DraftSummarySchema>;
+
+const isClaudeModel = (id: string): id is ClaudeModel => CLAUDE_MODELS.some((m) => m.id === id);
+
+/** The model a draft was written with, or the default if that model is no longer offered. */
+export function claudeModelOf(draft: Pick<Draft, "model">): ClaudeModel {
+  return isClaudeModel(draft.model) ? draft.model : DEFAULT_MODEL;
+}
 
 export function currentVersion(draft: Draft): DraftVersion {
   return draft.versions.find((v) => v.id === draft.currentVersionId) ?? draft.versions.at(-1)!;
@@ -177,6 +220,48 @@ export const EditVersionRequestSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("restored"), versionId: z.uuid() }),
 ]);
 export type EditVersionRequest = z.infer<typeof EditVersionRequestSchema>;
+
+const QuestionInputSchema = z.strictObject({
+  id: z.uuid(),
+  question: z
+    .string()
+    .trim()
+    .min(1, "Write the question, or remove it.")
+    .max(
+      QUESTION_LIMITS.questionChars,
+      `Keep each question under ${QUESTION_LIMITS.questionChars.toLocaleString("en-US")} characters.`,
+    ),
+  answer: z
+    .string()
+    .trim()
+    .max(
+      QUESTION_LIMITS.answerChars,
+      `Keep each answer under ${QUESTION_LIMITS.answerChars.toLocaleString("en-US")} characters.`,
+    ),
+});
+const QuestionListSchema = z
+  .array(QuestionInputSchema)
+  .max(QUESTION_LIMITS.maxQuestions, `Add up to ${QUESTION_LIMITS.maxQuestions} questions.`)
+  .refine((list) => new Set(list.map((q) => q.id)).size === list.length, "Duplicate question.");
+
+/** Body of `PUT /api/drafts/:id/questions`: the whole list, as edited (FR-52, FR-54). */
+export const SaveQuestionsRequestSchema = z.strictObject({ questions: QuestionListSchema });
+export type SaveQuestionsRequest = z.infer<typeof SaveQuestionsRequestSchema>;
+
+/**
+ * Body of `POST /api/drafts/:id/answers`: saves the list, then has Claude answer the questions
+ * in `answerIds` (FR-53). One request counts as one use for a guest (FR-56).
+ */
+export const AnswerQuestionsRequestSchema = z
+  .strictObject({
+    questions: QuestionListSchema,
+    answerIds: z.array(z.uuid()).min(1, "Pick a question to answer."),
+  })
+  .refine(
+    (body) => body.answerIds.every((id) => body.questions.some((q) => q.id === id)),
+    "A question to answer is not in the list.",
+  );
+export type AnswerQuestionsRequest = z.infer<typeof AnswerQuestionsRequestSchema>;
 
 /**
  * `GET /api/usage` and the `usage` part of generate and revise responses (FR-46). Guests have a

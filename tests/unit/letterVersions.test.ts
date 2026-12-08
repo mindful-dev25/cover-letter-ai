@@ -31,6 +31,7 @@ const draft: Draft = {
   resumeLabel: "Frontend",
   applicantName: "Alex Example",
   portfolioUrl: "https://alex.example.com",
+  questions: [],
   jobDescription: "…",
   company: "Acme",
   role: "Frontend Engineer",

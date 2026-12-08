@@ -1,20 +1,26 @@
 import { z } from "zod";
-import type { OutputType } from "@/lib/schemas/draft";
+import { QUESTION_LIMITS, type OutputType } from "@/lib/schemas/draft";
+import { countWords } from "@/lib/text/limits";
 
 /** JSON schema for `output_config.format` (FR-19, FR-20, CL-4). */
 export const LETTER_OUTPUT_JSON_SCHEMA = {
   type: "object",
   properties: {
     subject: { type: "string", description: "Email subject line; empty for cover letters." },
-    body: { type: "string", description: "The 2–3 sentence body only." },
+    body: { type: "string", description: "The 2 sentence body only." },
     company: { type: "string", description: "Hiring company from the job description, or empty." },
     role: { type: "string", description: "Job title from the job description, or empty." },
     contact_name: {
       type: "string",
       description: "Hiring contact's name if the job description names one, or empty.",
     },
+    questions: {
+      type: "array",
+      items: { type: "string" },
+      description: "Questions the application asks the applicant to answer, word for word.",
+    },
   },
-  required: ["subject", "body", "company", "role", "contact_name"],
+  required: ["subject", "body", "company", "role", "contact_name", "questions"],
   additionalProperties: false,
 } as const;
 
@@ -24,10 +30,19 @@ export const ClaudeLetterSchema = z.object({
   company: z.string(),
   role: z.string(),
   contact_name: z.string(),
+  // Older answers (and the test mocks) may leave it out.
+  questions: z.array(z.string()).default([]),
 });
-export type ClaudeLetter = z.infer<typeof ClaudeLetterSchema>;
+/** Input type, so callers and tests may leave `questions` out. */
+export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
 
 export const MAX_SUBJECT_CHARS = 80;
+/** The most words the body may have (FR-15). */
+export const MAX_BODY_WORDS = 40;
+/** The sentences the body must have (FR-15). */
+export const BODY_SENTENCES = 2;
+
+export { countWords } from "@/lib/text/limits";
 
 // Abbreviations whose dot doesn't end a sentence.
 const ABBREVIATIONS =
@@ -55,8 +70,12 @@ export function findOutputProblems(output: ClaudeLetter, outputType: OutputType)
   const problems: string[] = [];
   const body = output.body.trim();
   const sentences = countSentences(body);
-  if (sentences < 2 || sentences > 3) {
-    problems.push(`the body must be 2 or 3 sentences, but it has ${sentences}`);
+  if (sentences !== BODY_SENTENCES) {
+    problems.push(`the body must be ${BODY_SENTENCES} sentences, but it has ${sentences}`);
+  }
+  const words = countWords(body);
+  if (words > MAX_BODY_WORDS) {
+    problems.push(`the body must be ${MAX_BODY_WORDS} words at most, but it has ${words}`);
   }
   if (GREETING.test(body)) problems.push("the body must not start with a greeting");
   if (SIGN_OFF.test(body)) problems.push("the body must not end with a sign-off");
@@ -86,5 +105,20 @@ export function normalizeOutput(output: ClaudeLetter, outputType: OutputType) {
     company: clean(output.company),
     role: clean(output.role),
     contactName: clean(output.contact_name),
+    questions: cleanQuestions(output.questions ?? []),
   };
+}
+
+/** The application questions, tidied, without repeats, within the limits (FR-51). */
+export function cleanQuestions(questions: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of questions) {
+    const question = raw.trim().replace(/\s+/g, " ").slice(0, QUESTION_LIMITS.questionChars);
+    const key = question.toLowerCase();
+    if (!question || seen.has(key)) continue;
+    seen.add(key);
+    result.push(question);
+  }
+  return result.slice(0, QUESTION_LIMITS.maxQuestions);
 }

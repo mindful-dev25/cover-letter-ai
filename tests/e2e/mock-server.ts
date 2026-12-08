@@ -45,6 +45,22 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
     company: "Acme",
     role: "Senior Frontend Engineer",
     contact_name: contact,
+    // Lines like "- Why Acme? (max 100 words)" in the job description are its questions.
+    questions: prompt.includes("<feedback>")
+      ? []
+      : [...prompt.matchAll(/^\s*-\s+(.*\?.*)$/gm)].map((m) => m[1]!.trim()),
+  };
+}
+
+/** Answers to application questions: one per `<question id="…">` in the prompt (FR-52). */
+function answersOutput(request: { messages?: Array<{ content: string }> }) {
+  const prompt = request.messages?.[0]?.content ?? "";
+  const questions = [...prompt.matchAll(/<question id="([^"]+)">\n([\s\S]*?)\n<\/question>/g)];
+  return {
+    answers: questions.map(([, id, question]) => ({
+      id,
+      answer: `Answering "${question!.trim().replace(/[.!?]/g, "")}": I rebuilt Brightpath Labs' customer dashboard in React and TypeScript, and I'd love to bring that care to your team.`,
+    })),
   };
 }
 
@@ -144,7 +160,11 @@ const server = createServer(async (req, res) => {
     }
 
     if (path === "/v1/messages" && req.method === "POST") {
-      const body = (await readJson(req)) as { model: string; system?: string; messages?: [] };
+      const body = (await readJson(req)) as {
+        model: string;
+        system?: string;
+        messages?: [];
+      };
       record(body);
 
       const next = queue.shift() ?? { type: "ok" };
@@ -160,6 +180,9 @@ const server = createServer(async (req, res) => {
       if (next.type === "refusal") return send(res, 200, message(body.model, "", "refusal"));
       if (next.type === "max_tokens") {
         return send(res, 200, message(body.model, '{"subject":"App', "max_tokens"));
+      }
+      if ((body.system ?? "").startsWith("You answer the written questions")) {
+        return send(res, 200, message(body.model, JSON.stringify(answersOutput(body)), "end_turn"));
       }
       const output = { ...defaultOutput(body), ...next.output };
       return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));

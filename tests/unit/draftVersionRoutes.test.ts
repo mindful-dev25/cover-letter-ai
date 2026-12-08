@@ -74,6 +74,7 @@ beforeEach(async () => {
     resumeLabel: "Frontend",
     applicantName: "Alex Example",
     portfolioUrl: "https://alex.example.com",
+    questions: [],
     jobDescription: "Acme is hiring a Frontend Engineer.",
     company: "Acme",
     role: "Frontend Engineer",

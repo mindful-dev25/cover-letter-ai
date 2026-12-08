@@ -5,7 +5,7 @@ import path from "node:path";
 import { BlobsServer } from "@netlify/blobs/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBlobsStore } from "@/lib/storage/blobsStore";
-import { createFileStore } from "@/lib/storage/fileStore";
+import { createFileStore, renameWithRetry } from "@/lib/storage/fileStore";
 import { createMemoryStore, resetMemoryStores } from "@/lib/storage/memoryStore";
 import type { KeyValueStore } from "@/lib/storage/types";
 
@@ -114,5 +114,30 @@ describe("memory store", () => {
     resetMemoryStores();
     await createMemoryStore("auth").setJSON("k", "auth");
     expect(await createMemoryStore("drafts").getJSON("k")).toBeNull();
+  });
+});
+
+describe("renameWithRetry (Windows briefly locking a new file)", () => {
+  const busy = (code: string) => Object.assign(new Error(code), { code });
+
+  it("retries while the file is busy, then succeeds", async () => {
+    const move = vi
+      .fn<(from: string, to: string) => Promise<void>>()
+      .mockRejectedValueOnce(busy("EPERM"))
+      .mockRejectedValueOnce(busy("EBUSY"))
+      .mockResolvedValueOnce(undefined);
+    await renameWithRetry("a.tmp", "a.json", move, [0, 0, 0]);
+    expect(move).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up after the last wait, and doesn't retry other errors", async () => {
+    const stuck = vi.fn().mockRejectedValue(busy("EPERM"));
+    await expect(renameWithRetry("a", "b", stuck, [0, 0])).rejects.toMatchObject({ code: "EPERM" });
+    expect(stuck).toHaveBeenCalledTimes(3);
+    const missing = vi.fn().mockRejectedValue(busy("ENOENT"));
+    await expect(renameWithRetry("a", "b", missing, [0, 0])).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    expect(missing).toHaveBeenCalledTimes(1);
   });
 });

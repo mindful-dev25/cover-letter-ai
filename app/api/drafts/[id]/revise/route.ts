@@ -7,15 +7,8 @@ import { buildRevisedVersion, withNewVersion } from "@/lib/letter/versions";
 import { createAllowance } from "@/lib/limits/dailyLimit";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
-import {
-  CLAUDE_MODELS,
-  DEFAULT_MODEL,
-  ReviseRequestSchema,
-  type ClaudeModel,
-} from "@/lib/schemas/draft";
+import { claudeModelOf, ReviseRequestSchema } from "@/lib/schemas/draft";
 import { withErrors } from "@/lib/http/handler";
-
-const isClaudeModel = (id: string): id is ClaudeModel => CLAUDE_MODELS.some((m) => m.id === id);
 
 /**
  * POST /api/drafts/:id/revise — rewrites the body of one version with the user's feedback
@@ -48,7 +41,7 @@ export const POST = withErrors(
     let letter;
     try {
       letter = await reviseLetter({
-        model: isClaudeModel(draft.model) ? draft.model : DEFAULT_MODEL,
+        model: claudeModelOf(draft),
         outputType: draft.outputType,
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,

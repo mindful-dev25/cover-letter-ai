@@ -151,7 +151,7 @@ test("remembers output type, model and humanizer settings (FR-14)", async ({ pag
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByLabel("Claude model").selectOption({ label: "Sonnet 5.5" });
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
-  await page.getByLabel("Strength").selectOption("More Human");
+  await page.getByRole("radio", { name: /^Basic/ }).click();
 
   await page.reload();
   await expect(badge(page)).toBeVisible();
@@ -159,7 +159,31 @@ test("remembers output type, model and humanizer settings (FR-14)", async ({ pag
   await expect(page.getByRole("radio", { name: "Email" })).toBeChecked();
   await expect(page.getByLabel("Claude model")).toHaveValue("claude-sonnet-5-5");
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
-  await expect(page.getByLabel("Strength")).toHaveValue("More Human");
+  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
+});
+
+test("keeps a saved humanizer mode but resets older readability and strength", async ({ page }) => {
+  await addResume(page);
+  await page.evaluate(() =>
+    window.localStorage.setItem(
+      "cover-letter-ai:generator",
+      JSON.stringify({
+        humanize: { enabled: true, readability: "Journalist", strength: "Quality", model: "v2" },
+      }),
+    ),
+  );
+  await openGenerator(page);
+  await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
+  await page.getByLabel("Job description").fill(JOB);
+  const request = page.waitForRequest("**/api/generate");
+  await generateButton(page).click();
+  expect((await request).postDataJSON().humanize).toEqual({
+    enabled: true,
+    readability: "University",
+    strength: "Balanced",
+    model: "v2",
+  });
 });
 
 test("points to the Resumes page when there are no resumes", async ({ page }) => {

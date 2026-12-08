@@ -30,7 +30,9 @@ const input = {
   jobDescription: "Acme is hiring a Frontend Engineer.",
 };
 
-beforeEach(() => create.mockReset());
+beforeEach(() => {
+  create.mockReset();
+});
 
 describe("generateLetter", () => {
   it("sends structured output, low effort and the refusal fallback (CL-3, CL-4, CL-6)", async () => {
@@ -42,6 +44,7 @@ describe("generateLetter", () => {
       company: "Acme",
       role: "Frontend Engineer",
       contactName: "Jane Doe",
+      questions: [],
     });
     const [params, options] = create.mock.calls[0]!;
     expect(params).toMatchObject({

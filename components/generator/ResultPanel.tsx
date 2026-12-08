@@ -21,6 +21,7 @@ import { ExportButtons } from "./ExportButtons";
 import { FeedbackBox } from "./FeedbackBox";
 import { formatNextAvailable, limitReachedUsage } from "./LimitBadge";
 import { LetterEditor } from "./LetterEditor";
+import { QuestionsPanel } from "./QuestionsPanel";
 import type { HumanizeState } from "./useHumanize";
 import { useDraftEditor } from "./useDraftEditor";
 import { VersionHistory } from "./VersionHistory";
@@ -237,6 +238,17 @@ export function ResultPanel(props: Props) {
           error={reviseError}
           usage={props.usage}
           onRevise={revise}
+        />
+      </div>
+      <div className="-mx-5 border-t px-5 pt-5">
+        <QuestionsPanel
+          key={draft.id}
+          draft={draft}
+          disabled={working}
+          usage={props.usage}
+          onUsage={props.onUsage}
+          onSaved={props.onDraftSaved}
+          flush={editor.flush}
         />
       </div>
       <div className="-mx-5 border-t px-5 pt-5">

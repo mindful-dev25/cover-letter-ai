@@ -49,9 +49,10 @@ test("replaces only the body and can switch back (FR-21, FR-26, acceptance 4)", 
 }) => {
   await page.goto("/");
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
-  await page.getByLabel("Readability").selectOption("Doctorate");
-  await page.getByLabel("Strength").selectOption("More Human");
-  await page.getByLabel("Humanizer model").selectOption("v11sr");
+  // Modes as on undetectable.ai; Stealth (v11) is the default. No readability or strength.
+  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
+  await expect(page.getByLabel("Readability")).toHaveCount(0);
+  await page.getByRole("radio", { name: /^Undetectable/ }).click();
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("radio", { name: "Email" }).click();
   const generated = page.waitForResponse("**/api/generate");
@@ -78,15 +79,15 @@ test("replaces only the body and can switch back (FR-21, FR-26, acceptance 4)", 
   await versionButton(page, "Humanized").click();
   await expect(letter(page)).toContainText(HUMANIZED);
 
-  // Only the body went to Undetectable, with the chosen settings and the email purpose (FR-22).
+  // Only the body went to Undetectable, with the chosen mode's model and the email purpose (FR-22).
   const requests = await undetectableRequests(page);
   const submit = requests.find((r) => r.path === "/submit");
   expect(submit?.headers.apikey).toBe(TEST_UNDETECTABLE_KEY);
   expect(submit?.body).toEqual({
     content: BODY,
-    readability: "Doctorate",
+    readability: "University",
     purpose: "Business Material",
-    strength: "More Human",
+    strength: "Balanced",
     model: "v11sr",
   });
   expect(requests.filter((r) => r.path === "/document").length).toBeGreaterThanOrEqual(1);

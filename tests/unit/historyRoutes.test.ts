@@ -30,6 +30,7 @@ function makeDraft(company: string | null, role: string | null, createdAt: strin
     resumeLabel: "Frontend",
     applicantName: "Alex Example",
     portfolioUrl: "https://alex.example.com",
+    questions: [],
     jobDescription: "A job.",
     company,
     role,
