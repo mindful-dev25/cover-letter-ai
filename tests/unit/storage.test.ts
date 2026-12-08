@@ -141,3 +141,44 @@ describe("renameWithRetry (Windows briefly locking a new file)", () => {
     expect(missing).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("blobs store under Next.js's fetch wrapper", () => {
+  /**
+   * Like Next's server `fetch` for GET requests: the body is split in two and one half is kept
+   * for identical requests, unless the request brings its own abort signal.
+   */
+  const dedupingFetch = (realFetch: typeof fetch): typeof fetch => {
+    const kept: Response[] = [];
+    return async (input, init) => {
+      const res = await realFetch(input, init);
+      if (init?.signal || !res.body) return res;
+      const [mine, theirs] = res.body.tee();
+      kept.push(new Response(theirs));
+      return new Response(mine, { status: res.status, headers: res.headers });
+    };
+  };
+  const within = <T>(promise: Promise<T>, ms = 2000) =>
+    Promise.race([
+      promise.then((value) => ({ value })),
+      new Promise<"timed out">((resolve) => setTimeout(() => resolve("timed out"), ms)),
+    ]);
+
+  it("the wrapper makes cancelling a body wait forever (the bug it guards against)", async () => {
+    const wrapped = dedupingFetch(globalThis.fetch);
+    const res = await wrapped("data:text/plain,hello");
+    expect(await within(res.body!.cancel())).toBe("timed out");
+  });
+
+  it("still answers null for a missing key, instead of hanging", async () => {
+    vi.stubGlobal("fetch", dedupingFetch(globalThis.fetch));
+    try {
+      blobsRun++;
+      const store = createBlobsStore(`usage-${blobsRun}` as "usage");
+      expect(await within(store.getJSON("never-written"))).toEqual({ value: null });
+      await store.setJSON("written", { ok: true });
+      expect(await within(store.getJSON("written"))).toEqual({ value: { ok: true } });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -118,12 +118,12 @@ export function GeneratorView() {
     const stored = loadSettings();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(stored);
+    // Loaded separately, so a slow usage check never holds up the resume picker.
+    void apiFetch<UsageStatus>("/api/usage").then((result) => {
+      if (result.ok) setUsage(result.data);
+    });
     void (async () => {
-      const [list, usageResult] = await Promise.all([
-        apiFetch<{ resumes: Resume[] }>("/api/resumes"),
-        apiFetch<UsageStatus>("/api/usage"),
-      ]);
-      if (usageResult.ok) setUsage(usageResult.data);
+      const list = await apiFetch<{ resumes: Resume[] }>("/api/resumes");
       if (!list.ok) return setLoadError(list.message);
       setResumes(list.data.resumes);
       // Keep the remembered resume if it still exists, otherwise pick the newest.
