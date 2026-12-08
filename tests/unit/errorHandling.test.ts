@@ -74,6 +74,37 @@ describe("withErrors", () => {
     expect(logged).toHaveLength(0);
   });
 
+  it("marks every answer as not cacheable, keeping one the handler chose", async () => {
+    const ok = await withErrors(async () => Response.json({ ok: true }))(new Request("http://x"));
+    expect(ok.headers.get("Cache-Control")).toBe("private, no-store");
+    const failed = await withErrors(async () => {
+      throw new Error("boom");
+    })(new Request("http://x"));
+    expect(failed.headers.get("Cache-Control")).toBe("private, no-store");
+    const own = await withErrors(
+      async () => new Response("x", { headers: { "Cache-Control": "no-cache" } }),
+    )(new Request("http://x"));
+    expect(own.headers.get("Cache-Control")).toBe("no-cache");
+    // A read-only (fetched) answer is copied rather than failing.
+    const fetched = await withErrors(async () => {
+      const response = new Response("x");
+      const readOnly = new Headers();
+      readOnly.set = () => {
+        throw new TypeError("immutable");
+      };
+      Object.defineProperty(response, "headers", { value: readOnly });
+      return response;
+    })(new Request("http://x"));
+    expect(fetched.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await fetched.text()).toBe("x");
+  });
+
+  it("marks the real routes' answers as not cacheable", async () => {
+    const response = await draftsRoute.GET(new Request("http://localhost/api/drafts"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
   it("is used by the real routes: a storage failure is a JSON 500", async () => {
     vi.stubEnv("STORAGE_DRIVER", "nonsense");
     const response = await draftsRoute.GET(new Request("http://x/api/drafts"));

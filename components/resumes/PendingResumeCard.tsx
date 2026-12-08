@@ -9,6 +9,8 @@ export type PendingResume = {
   fileName: string;
   text: string;
   values: ProfileValues;
+  /** Fields filled in from the resume's own text, to point out for checking. */
+  found?: Array<"name" | "portfolio URL">;
   errors: Record<string, string>;
   saving: boolean;
 };
@@ -31,8 +33,10 @@ export function PendingResumeCard({ item, onChange, onSave, onDiscard }: Props) 
       <CardHeader>
         <CardTitle className="break-all">{item.fileName}</CardTitle>
         <CardDescription>
-          {item.text.length.toLocaleString("en-US")} characters of text found. Check the details,
-          then save.
+          {item.text.length.toLocaleString("en-US")} characters of text found.{" "}
+          {item.found?.length
+            ? `The ${item.found.join(" and ")} came from the resume; check the details, then save.`
+            : "Check the details, then save."}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

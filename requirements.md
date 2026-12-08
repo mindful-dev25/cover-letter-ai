@@ -61,6 +61,8 @@ A personal web app that writes short, tailored cover letters or job-application 
   - **Label** (defaults to the file name without `.pdf`), e.g. "Frontend resume"
   - **Applicant name** (used in the sign-off) — required
   - **Portfolio URL** — required, must be a valid `http(s)` URL
+
+  Name and portfolio URL are filled in for the user when the resume makes them obvious: a name on the first lines, and a web address in the header lines or a link in the PDF (one labelled "Portfolio" or "Website" first, then a personal site, then GitHub, Behance and similar; never LinkedIn). When it isn't obvious, they fall back to the newest saved resume's values. The user always checks them before saving.
 - **FR-9** The resume list shows label, file name, name, portfolio URL and upload date.
 - **FR-10** The user can view and edit a resume's extracted text (to fix extraction errors), label, name and portfolio URL.
 - **FR-11** The user can delete a resume, after a confirmation. Past drafts stay; they keep a copy of the name and portfolio URL that were used.

@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, StandardFonts, rgb } from "pdf-lib";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,7 +11,7 @@ const RESUMES = {
   "resume-frontend.pdf": [
     [
       "Alex Example",
-      "Frontend Engineer - alex@example.com",
+      "Frontend Engineer - alex@example.com - alex.example.com",
       "",
       "EXPERIENCE",
       "Senior Frontend Engineer, Brightpath Labs (2021 - present)",
@@ -38,7 +38,7 @@ const RESUMES = {
   "resume-design.pdf": [
     [
       "Alex Example",
-      "Product Designer",
+      "Product Designer - Portfolio",
       "",
       "EXPERIENCE",
       "Product Designer, Fieldnote (2019 - present)",
@@ -50,15 +50,33 @@ const RESUMES = {
   ],
 };
 
-async function textPdf(pages) {
+/** Links attached to text on the first page, as a PDF from a word processor would have. */
+const LINKS = {
+  "resume-design.pdf": [{ line: 1, url: "https://alex-designs.example.com/" }],
+};
+
+async function textPdf(pages, links = []) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  for (const lines of pages) {
+  pages.forEach((lines, n) => {
     const page = doc.addPage([612, 792]);
     lines.forEach((line, i) => {
       page.drawText(line, { x: 72, y: 720 - i * 18, size: 11, font, color: rgb(0, 0, 0) });
     });
-  }
+    if (n > 0 || links.length === 0) return;
+    const annots = links.map(({ line, url }) =>
+      doc.context.register(
+        doc.context.obj({
+          Type: "Annot",
+          Subtype: "Link",
+          Rect: [72, 716 - line * 18, 300, 732 - line * 18],
+          Border: [0, 0, 0],
+          A: { Type: "Action", S: "URI", URI: PDFString.of(url) },
+        }),
+      ),
+    );
+    page.node.set(PDFName.of("Annots"), doc.context.obj(annots));
+  });
   return doc.save({ useObjectStreams: false });
 }
 
@@ -79,7 +97,7 @@ async function imageOnlyPdf() {
 }
 
 for (const [name, pages] of Object.entries(RESUMES)) {
-  writeFileSync(path.join(dir, name), await textPdf(pages));
+  writeFileSync(path.join(dir, name), await textPdf(pages, LINKS[name]));
 }
 writeFileSync(path.join(dir, "scanned.pdf"), await imageOnlyPdf());
 console.log("Wrote PDF fixtures to", dir);

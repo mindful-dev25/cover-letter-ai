@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { IconChip } from "@/components/layout/IconChip";
 import { Button } from "@/components/ui/button";
-import { checkPdfFile, extractPdfText } from "@/lib/pdf/extractText";
+import { checkPdfFile, extractPdf } from "@/lib/pdf/extractText";
+import { detectProfile } from "@/lib/resume/detectProfile";
 import { fieldErrors } from "@/lib/schemas/fieldErrors";
 import { ResumeCreateSchema, type Resume } from "@/lib/schemas/resume";
 import { resumesApi } from "./api";
@@ -59,7 +60,8 @@ export function ResumeManager() {
 
   /** Reads each PDF in the browser; good ones become cards, bad ones become messages. */
   async function onFiles(files: File[]) {
-    // Pre-fill name and URL from the newest saved resume, since they are usually the same.
+    // Name and URL: what the resume itself shows when it's obvious, otherwise the newest saved
+    // resume's, since they are usually the same.
     const template = resumes?.[0];
     for (const file of files) {
       const problem = checkPdfFile(file);
@@ -72,7 +74,8 @@ export function ResumeManager() {
       }
       setReading((r) => [...r, file.name]);
       try {
-        const text = await extractPdfText(file);
+        const { text, links } = await extractPdf(file);
+        const found = detectProfile(text, links);
         setPending((items) => [
           ...items,
           {
@@ -81,9 +84,13 @@ export function ResumeManager() {
             text,
             values: {
               label: labelFromFileName(file.name),
-              applicantName: template?.applicantName ?? "",
-              portfolioUrl: template?.portfolioUrl ?? "",
+              applicantName: found.applicantName ?? template?.applicantName ?? "",
+              portfolioUrl: found.portfolioUrl ?? template?.portfolioUrl ?? "",
             },
+            found: [
+              ...(found.applicantName ? ["name" as const] : []),
+              ...(found.portfolioUrl ? ["portfolio URL" as const] : []),
+            ],
             errors: {},
             saving: false,
           },

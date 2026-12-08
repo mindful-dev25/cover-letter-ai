@@ -27,6 +27,9 @@ const nextConfig: NextConfig = {
           https: process.env.NETLIFY === "true",
         }),
       },
+      // Answers depend on the visitor's cookies: never cached by the browser or Netlify's CDN.
+      // Route handlers set this too (lib/http/handler.ts); this also covers any 404 under /api.
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
     ];
   },
   partialPrefetching: true,

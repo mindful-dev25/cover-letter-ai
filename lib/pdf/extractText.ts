@@ -26,11 +26,20 @@ export function checkPdfFile(file: File): PdfExtractError | null {
   return null;
 }
 
+export type ExtractedPdf = {
+  text: string;
+  /** Web links attached to text on the first page, e.g. a "Portfolio" link (not stored). */
+  links: string[];
+};
+
+/** The text of a PDF (see extractPdf). */
+export const extractPdfText = async (file: File): Promise<string> => (await extractPdf(file)).text;
+
 /**
- * Extracts the text of a PDF in the browser with pdf.js (FR-6). The file never leaves the
- * browser; only the returned text is sent to the server.
+ * Extracts the text of a PDF in the browser with pdf.js (FR-6), plus the web links on its first
+ * page. The file never leaves the browser; only the text is sent to the server.
  */
-export async function extractPdfText(file: File): Promise<string> {
+export async function extractPdf(file: File): Promise<ExtractedPdf> {
   const problem = checkPdfFile(file);
   if (problem) throw problem;
 
@@ -51,10 +60,20 @@ export async function extractPdfText(file: File): Promise<string> {
 
   try {
     const pages: string[] = [];
+    const links: string[] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       pages.push(pageItemsToText(content.items as PdfTextItem[]));
+      if (n === 1) {
+        // Links are a bonus for pre-filling the portfolio URL; a broken annotation is ignored.
+        const annotations: Array<{ subtype?: string; url?: unknown }> = await page
+          .getAnnotations()
+          .catch(() => []);
+        for (const a of annotations) {
+          if (a.subtype === "Link" && typeof a.url === "string") links.push(a.url);
+        }
+      }
       page.cleanup();
     }
     const text = normalizeResumeText(pages);
@@ -64,7 +83,7 @@ export async function extractPdfText(file: File): Promise<string> {
         "no_text",
       );
     }
-    return text.slice(0, RESUME_LIMITS.maxTextChars);
+    return { text: text.slice(0, RESUME_LIMITS.maxTextChars), links };
   } finally {
     await task.destroy();
   }

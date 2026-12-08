@@ -60,6 +60,8 @@ test("uploads several PDFs at once and saves them (FR-5 – FR-9)", async ({ pag
   await expect(frontend.getByText(/Testing Library, Playwright/)).toBeVisible();
 
   // Saving without name and URL shows field errors.
+  await frontend.getByLabel("Applicant name").fill("");
+  await frontend.getByLabel("Portfolio URL").fill("");
   await frontend.getByRole("button", { name: "Save resume" }).click();
   await expect(
     frontend.getByText(/name/i).and(frontend.locator(".text-destructive")).first(),
@@ -78,6 +80,65 @@ test("uploads several PDFs at once and saves them (FR-5 – FR-9)", async ({ pag
   // Still there after a reload.
   await page.reload();
   await expect(savedList(page).getByRole("article")).toHaveCount(3);
+});
+
+test("fills in the name and portfolio URL when the resume makes them obvious", async ({ page }) => {
+  await uploadInput(page).setInputFiles(
+    ["resume-frontend.pdf", "resume-backend.pdf", "resume-design.pdf"].map(fixture),
+  );
+  const values = async (fileName: string) => {
+    const card = pendingCard(page, fileName);
+    await expect(card).toBeVisible();
+    return [
+      await card.getByLabel("Applicant name").inputValue(),
+      await card.getByLabel("Portfolio URL").inputValue(),
+    ];
+  };
+  // Written in the header.
+  expect(await values("resume-frontend.pdf")).toEqual(["Alex Example", "https://alex.example.com"]);
+  await expect(pendingCard(page, "resume-frontend.pdf")).toContainText(
+    "The name and portfolio URL came from the resume",
+  );
+  // No address anywhere: only the name.
+  expect(await values("resume-backend.pdf")).toEqual(["Alex Example", ""]);
+  // A "Portfolio" link in the PDF.
+  expect(await values("resume-design.pdf")).toEqual([
+    "Alex Example",
+    "https://alex-designs.example.com",
+  ]);
+
+  // Saved as filled in.
+  await pendingCard(page, "resume-frontend.pdf")
+    .getByRole("button", { name: "Save resume" })
+    .click();
+  await expect(savedCard(page, "resume-frontend")).toContainText("https://alex.example.com");
+});
+
+test("a resume uploaded here shows up in the Generator straight away", async ({ page }) => {
+  // Visit the Generator first, so its earlier "no resumes" answer could be reused.
+  await page.goto("/");
+  await expect(page.getByText("No resumes yet.")).toBeVisible();
+  const list = await page.request.get("/api/resumes");
+  // API answers depend on the visitor: no browser or CDN may cache them.
+  expect(list.headers()["cache-control"]).toBe("private, no-store");
+
+  await page.getByRole("link", { name: "Upload one" }).click();
+  await uploadInput(page).setInputFiles(fixture("resume-frontend.pdf"));
+  await pendingCard(page, "resume-frontend.pdf")
+    .getByRole("button", { name: "Save resume" })
+    .click();
+  await expect(savedCard(page, "resume-frontend")).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Generator" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Generator" })).toBeVisible();
+  // The earlier Resumes page stays in the document, hidden, so look only at what's shown.
+  await expect(page.getByRole("combobox", { name: "Resume", exact: true })).toHaveValue(
+    /[0-9a-f-]{36}/,
+  );
+  await expect(page.getByText("No resumes yet.")).toBeHidden();
 });
 
 test("stores only the extracted text and file name, never the PDF (FR-6)", async ({ page }) => {
