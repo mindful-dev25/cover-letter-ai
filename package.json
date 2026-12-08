@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "docs:screenshots": "playwright test --config playwright.screenshots.config.ts",
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },

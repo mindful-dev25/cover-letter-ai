@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 const port = Number(process.argv[2] ?? 3199);
 
 type Queued =
-  | { type: "ok"; output?: Record<string, string> }
+  | { type: "ok"; output?: Record<string, unknown> }
   | { type: "refusal" }
   | { type: "max_tokens" }
   | { type: "error"; status: number };
@@ -52,14 +52,20 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
   };
 }
 
-/** Answers to application questions: one per `<question id="…">` in the prompt (FR-52). */
-function answersOutput(request: { messages?: Array<{ content: string }> }) {
+/**
+ * Answers to application questions: one per `<question id="…">` in the prompt (FR-52). A queued
+ * `output.answers` (strings, in question order) replaces the default text.
+ */
+function answersOutput(request: { messages?: Array<{ content: string }> }, texts?: unknown) {
   const prompt = request.messages?.[0]?.content ?? "";
   const questions = [...prompt.matchAll(/<question id="([^"]+)">\n([\s\S]*?)\n<\/question>/g)];
   return {
-    answers: questions.map(([, id, question]) => ({
+    answers: questions.map(([, id, question], i) => ({
       id,
-      answer: `Answering "${question!.trim().replace(/[.!?]/g, "")}": I rebuilt Brightpath Labs' customer dashboard in React and TypeScript, and I'd love to bring that care to your team.`,
+      answer:
+        Array.isArray(texts) && typeof texts[i] === "string"
+          ? texts[i]
+          : `Answering "${question!.trim().replace(/[.!?]/g, "")}": I rebuilt Brightpath Labs' customer dashboard in React and TypeScript, and I'd love to bring that care to your team.`,
     })),
   };
 }
@@ -182,7 +188,9 @@ const server = createServer(async (req, res) => {
         return send(res, 200, message(body.model, '{"subject":"App', "max_tokens"));
       }
       if ((body.system ?? "").startsWith("You answer the written questions")) {
-        return send(res, 200, message(body.model, JSON.stringify(answersOutput(body)), "end_turn"));
+        const texts = next.type === "ok" ? next.output?.answers : undefined;
+        const output = answersOutput(body, texts);
+        return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
       }
       const output = { ...defaultOutput(body), ...next.output };
       return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));

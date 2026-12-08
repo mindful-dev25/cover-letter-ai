@@ -2,8 +2,140 @@
 
 A personal web app that writes short, tailored cover letters and job-application emails from your resumes with Claude, optionally humanized with Undetectable AI.
 
+![The Generator with a humanized email](docs/screenshots/generator-result.png)
+
+- How to use it: [the guide below](#how-to-use-the-app)
 - What it does: [requirements.md](requirements.md)
 - How it's being built: [plan.md](plan.md)
+
+## How to use the app
+
+The usual path: upload your resume once, then for each job paste the description, generate a letter or email, adjust it, answer the application's questions and download or copy the result.
+
+1. [Log in, or continue as a guest](#1-log-in-or-continue-as-a-guest)
+2. [Add your resumes](#2-add-your-resumes)
+3. [Generate a letter or email](#3-generate-a-letter-or-email)
+4. [Read, edit and export the result](#4-read-edit-and-export-the-result)
+5. [Ask for changes with feedback](#5-ask-for-changes-with-feedback)
+6. [Go back to an earlier version](#6-go-back-to-an-earlier-version)
+7. [Answer the application questions](#7-answer-the-application-questions)
+8. [Find past drafts in History](#8-find-past-drafts-in-history)
+9. [Check credits and set defaults in Settings](#9-check-credits-and-set-defaults-in-settings)
+10. [Use it on a phone](#10-use-it-on-a-phone)
+
+The screenshots show made-up people and companies. They are taken with the fake Claude and Undetectable AI APIs used by the tests: `npm run docs:screenshots` takes them again (see [Scripts](#scripts)).
+
+### 1. Log in, or continue as a guest
+
+![The login page](docs/screenshots/login.png)
+
+Open the site and choose how to use it:
+
+- **Log in** with the owner password (the `APP_PASSWORD` environment variable). You get your own resumes and drafts and no daily limit. You stay logged in on this browser until you click **Log out** at the top right.
+- **Continue as a guest** to try the app without the password. Guests get their own resumes and drafts, kept separately in their browser, and a daily limit of new drafts (6 by default, set with `DAILY_DRAFT_LIMIT`).
+
+![The Generator as a guest, with the daily limit under the Generate button](docs/screenshots/guest-generator.png)
+
+As a guest you see a **Guest** badge and a **Log in** button in the top bar, and the number of drafts left today next to **Generate**. Generating a draft, each feedback revision and each **Answer** click for application questions use one; editing, humanizing, copying and downloading never do. When the limit is reached, the app says when the next draft is available. If nobody has set `APP_PASSWORD`, everyone is a guest.
+
+### 2. Add your resumes
+
+Open **Resumes** in the top bar. You can keep several resumes, for example one for frontend jobs and one for design jobs, and pick the right one for each application.
+
+![Two resumes uploaded, with their details filled in from the PDFs](docs/screenshots/resumes-upload.png)
+
+1. Drag PDF files onto the upload area, or click **Choose PDF files**. You can add several at once (PDF only, up to 5 MB each).
+2. The text is read in your browser; the PDF itself is never uploaded. For each file the app fills in what it found:
+   - **Label**: the name shown in the resume picker, such as "Frontend". Change it to something you'll recognise.
+   - **Applicant name**: used to sign the letter.
+   - **Portfolio URL**: added to every letter as "You can see my work at …".
+3. Check the details, open **Show extracted text** if you want to see what was read, then click **Save resume**. **Discard** drops a file you don't want.
+
+![The saved resumes](docs/screenshots/resumes-saved.png)
+
+Saved resumes show their name, portfolio link and upload date. **Edit** changes the label, name, portfolio URL or the extracted text; **Delete** removes the resume (drafts made with it keep their own copy of the details). Scanned PDFs (pictures of text) can't be read: export your resume as a PDF with real text instead.
+
+### 3. Generate a letter or email
+
+Open **Generator** (the home page).
+
+![The Generator, filled in and ready to generate](docs/screenshots/generator-inputs.png)
+
+1. **Resume**: pick one of your saved resumes.
+2. **Job description**: paste the whole job posting (at least 100 characters). Include the hiring manager's name if the posting has one, so the greeting can use it, and any application questions, so the app can find them (see [step 7](#7-answer-the-application-questions)).
+3. **Output type**:
+   - **Cover letter**: "Dear …," then the body, the portfolio line and "Sincerely," with your name.
+   - **Email**: a subject line, "Hi …," then the body, the portfolio line and "Thank you," with your name.
+4. **Claude model**: **Opus 5.5** (the default) writes best; **Sonnet 5.5** and **Haiku 5.5** are faster and cheaper.
+5. **Humanize with Undetectable AI** (optional): rewrites the body so it reads less like AI text. Pick a mode:
+   - **Basic**: a light rewrite.
+   - **Stealth**: passes most AI detectors.
+   - **Undetectable**: the strongest rewrite, a little slower.
+6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait.
+
+The body is always short: 2 warm, friendly sentences (40 words at most) that link one strong point from your resume to the job. The output type, model and humanizer choices are remembered for next time.
+
+### 4. Read, edit and export the result
+
+![The result: subject, letter and export buttons](docs/screenshots/generator-result.png)
+
+The **Result** panel shows the company and role Claude found, the output type and model, and the draft:
+
+- **Claude original / Humanized**: when humanizing is on, switch between the two versions of the body. Only the body is humanized; the greeting, portfolio line and sign-off stay as they are.
+- **Subject** (emails only) and **Letter**: edit them directly, then click **Save**. Your edit is saved as a new version.
+- Export with the buttons under the letter:
+
+  ![The export buttons](docs/screenshots/export.png)
+
+  - **Download PDF** saves a PDF named like `Alex Example - Acme - Senior Frontend Engineer - Email.pdf`, with a clickable portfolio link.
+  - **Copy subject**, **Copy body** (emails) and **Copy all** put the text on your clipboard, ready to paste into an email or an application form.
+
+### 5. Ask for changes with feedback
+
+![The feedback box](docs/screenshots/feedback.png)
+
+Under the result, type what you want changed in **Feedback**, for example "make it less formal" or "mention my React Native experience", and click **Revise**. Claude rewrites the body of the letter shown above and saves it as a new version. If humanizing is on, the revision is humanized again.
+
+### 6. Go back to an earlier version
+
+![The version history](docs/screenshots/versions.png)
+
+**Version history** lists every version of the draft, newest first: **Generated**, **Humanized**, **Revised** (with the feedback you gave) and **Edited** (your own changes). **Current** marks the one shown. Click **View** to open an older version; it stays in the list, so nothing is lost.
+
+### 7. Answer the application questions
+
+Many job postings ask questions besides the cover letter, such as "Why do you want to work here?" or "What is your notice period?". When you generate a draft, Claude finds these questions in the job description and lists them under **Application questions**.
+
+![Questions found in the job description, not answered yet](docs/screenshots/questions-found.png)
+
+- **Add a question** for anything the posting didn't list, for example a question from the application form. You can reword or **Remove** any question.
+- **Answer N questions** answers every unanswered question at once; **Answer** on a question answers just that one.
+- Answers are short, usually a single sentence and never more than 2 sentences or 40 words, and stay within any limit the question states, such as "(max 100 words)".
+
+![The questions answered, with word counts](docs/screenshots/questions-answered.png)
+
+Claude answers in your voice using only facts from your resume, the job description and the letter. Anything it can't know, like your notice period, salary or start date, is left as a placeholder in square brackets, such as `[your notice period]`: replace it before you send. Each answer shows its word count (against the question's limit, if it has one). Edit an answer by hand, **Rewrite** it, **Copy** it, or **Copy all answers** to get every question with its answer. Questions and answers are saved with the draft.
+
+### 8. Find past drafts in History
+
+![History, with one saved draft](docs/screenshots/history.png)
+
+**History** lists every draft, newest first, with its company and role, output type, resume and dates. Type in **Search by company or role** to filter the list. Click a draft to open it in the Generator, where you can keep revising, editing, answering questions and downloading. **Delete** removes a draft for good (the app asks first).
+
+### 9. Check credits and set defaults in Settings
+
+![Settings](docs/screenshots/settings.png)
+
+- **Drafts today**: your daily limit and how much of it is left (logged in: unlimited).
+- **Undetectable AI credits**: the humanizer balance, with **Refresh** (logged in only).
+- **API keys**: whether each key is set on the server. Keys are never shown or entered here; set them as environment variables (see [Environment variables](#environment-variables)).
+- **Defaults**: the output type, Claude model and humanizer mode the Generator starts with. They are saved in this browser.
+
+### 10. Use it on a phone
+
+![The Generator on a phone](docs/screenshots/mobile.png)
+
+The app works on phones too: the menu moves under the title, and the inputs and the result are stacked instead of side by side.
 
 ## Requirements
 
@@ -50,6 +182,7 @@ Resumes are read in the browser: only the extracted text and the file name are s
 | `npm test`                        | Unit tests (Vitest)                                                                                                                                                |
 | `npm run test:e2e`                | End-to-end tests (Playwright; builds the app and serves it on ports 3100 and 3101, with fake Claude and Undetectable AI APIs on port 3199, so no credits are used) |
 | `npm run check`                   | Lint, typecheck, format check and unit tests                                                                                                                       |
+| `npm run docs:screenshots`        | Retake the README screenshots in `docs/screenshots/` (same fake APIs and test build as the end-to-end tests)                                                       |
 
 First-time Playwright setup: `npx playwright install chromium`.
 
@@ -90,10 +223,11 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 2. **Timings (NFR-4).** In the browser's developer tools (**Network** tab), the `generate` request should take about 15 seconds or less, and humanizing (the `humanize` request plus the `humanize/…` checks every 5 seconds) usually under 60 seconds. Try a few drafts, as the first request after a quiet period is slower.
 3. **Acceptance criteria** ([requirements.md §10](requirements.md#10-acceptance-criteria-summary)) on the live site:
    - upload 3 PDFs at once and set each one's name and portfolio URL;
-   - an email: subject, "Hi …,", 2–3 sentences, the portfolio line, "Thank you," and the name;
+   - an email: subject, "Hi …,", 2 short sentences, the portfolio line, "Thank you," and the name;
    - a cover letter: no subject, the portfolio line at the end;
    - humanizing changes only the body, and the Claude original is one click away;
    - feedback makes a new version (humanized again when the switch is on);
+   - application questions in the job description are listed under the letter, and **Answer** fills them in with short answers;
    - a hand edit is saved as a version, still there after a reload;
    - **Download PDF**: the file name, readable text and a clickable link;
    - in a private window you're a guest: none of your resumes or drafts show, and Settings hides the keys and credits;
