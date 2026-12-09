@@ -11,7 +11,7 @@ vi.mock("@/lib/claude/client", () => ({
 
 const good = {
   subject: "Application for Frontend Engineer – Acme",
-  body: "I led the rebuild of Brightpath's dashboard in React. It cut load time by 40%.",
+  body: "I led the rebuild of Brightpath's dashboard in React. It cut load time by 40%. I'd love to do that for you.",
   company: "Acme",
   role: "Frontend Engineer",
   contact_name: "Jane Doe",

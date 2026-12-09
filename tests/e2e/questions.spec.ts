@@ -109,3 +109,48 @@ test("offers to add questions when the job lists none", async ({ page }) => {
   await region.getByRole("button", { name: "Add question" }).click();
   await expect(region.getByRole("button", { name: "Answer 1 question" })).toBeEnabled();
 });
+
+test("humanizes answers when the humanizer is on, and revises one with feedback (FR-57, FR-58)", async ({
+  page,
+}) => {
+  await addResume(page);
+  await page.goto("/");
+  await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
+  await page.getByLabel("Job description").fill(JOB_WITH_QUESTIONS);
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  const region = questions(page);
+  const shown = region.getByRole("group", { name: "Version shown" });
+  await expect(shown.getByRole("button", { name: "Humanized" })).toBeVisible({ timeout: 20_000 });
+
+  // Claude answers first, then Undetectable AI humanizes each answer.
+  await region.getByRole("button", { name: "Answer 2 questions" }).click();
+  await expect(answerFor(page, 1)).toHaveValue(/^Answering "Why do you want/);
+  await expect(region.getByText(/Humanizing with Undetectable AI/).first()).toBeVisible();
+  await expect(answerFor(page, 1)).toHaveValue(/^Humanized answer to "Why do you want/, {
+    timeout: 20_000,
+  });
+  await expect(answerFor(page, 2)).toHaveValue(/^Humanized answer to "Which project/);
+  await expect(region.getByText("Humanized by Undetectable AI.")).toHaveCount(2);
+
+  // Claude's own answer is one click away.
+  await region.getByRole("button", { name: "Use Claude's answer to question 2" }).click();
+  await expect(answerFor(page, 2)).toHaveValue(/^Answering "Which project/);
+  await expect(region.getByRole("button", { name: "Humanize answer 2" })).toBeVisible();
+
+  // Feedback rewrites the answer shown, then it is humanized again.
+  await region.getByRole("button", { name: "Give feedback on answer 1" }).click();
+  await region
+    .getByLabel("Feedback on answer 1", { exact: true })
+    .fill("Mention my mentoring work.");
+  await region.getByRole("button", { name: "Revise answer" }).click();
+  await expect(answerFor(page, 1)).toHaveValue(/^Revised answer to "Why do you want/);
+  await expect(answerFor(page, 1)).toHaveValue(/^Humanized revised answer to "Why do you want/, {
+    timeout: 20_000,
+  });
+  await expect(region.getByLabel("Feedback on answer 1", { exact: true })).toHaveCount(0);
+  const requests = await claudeRequests(page);
+  const revision = (requests.at(-1)?.body.messages as Array<{ content: string }>)[0]!.content;
+  expect(revision).toContain("<feedback>\nMention my mentoring work.\n</feedback>");
+  expect(revision).toContain('<current_answer>\nHumanized answer to "Why do you want');
+  await expect(badge(page)).toContainText("0 of 3 drafts left today");
+});

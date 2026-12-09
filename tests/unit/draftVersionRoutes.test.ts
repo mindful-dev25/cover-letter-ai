@@ -26,7 +26,8 @@ vi.mock("next/server", async (original) => ({
   connection: async () => {},
 }));
 
-const REVISED = "I shipped a React Native app at Brightpath. I'd bring that mobile work to Acme.";
+const REVISED =
+  "I shipped a React Native app at Brightpath. I'd bring that mobile work to Acme. It would be fun.";
 const reply = (body = REVISED, subject = "Revised subject") => ({
   stop_reason: "end_turn",
   content: [

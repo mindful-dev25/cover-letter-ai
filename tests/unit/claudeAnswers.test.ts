@@ -65,16 +65,16 @@ describe("findAnswerProblems", () => {
     expect(findAnswerProblems({ answers: [{ id: q(2).id, answer: "  " }] }, [q(2)])[0]).toMatch(
       /empty/,
     );
-    // Short even when the question allows more: 40 words and 2 sentences at most.
+    // Short even when the question allows more: 60 words and 3 sentences at most.
     const long = `${"word ".repeat(ANSWER_SETTINGS.maxWords)}more.`;
     expect(
       findAnswerProblems({ answers: [{ id: q(2).id, answer: long }] }, [
         q(2, "Tell us about you (max 200 words)"),
       ]),
-    ).toEqual([expect.stringMatching(/41 words, over its 40 word limit/)]);
+    ).toEqual([expect.stringMatching(/61 words, over its 60 word limit/)]);
     expect(
-      findAnswerProblems({ answers: [{ id: q(2).id, answer: "One. Two. Three." }] }, [q(2)]),
-    ).toEqual([expect.stringMatching(/3 sentences, over the 2 sentence limit/)]);
+      findAnswerProblems({ answers: [{ id: q(2).id, answer: "One. Two. Three. Four." }] }, [q(2)]),
+    ).toEqual([expect.stringMatching(/4 sentences, over the 3 sentence limit/)]);
     expect(
       findAnswerProblems(
         { answers: [{ id: q(2).id, answer: "I can start in [your notice period]." }] },
@@ -126,8 +126,8 @@ describe("answer prompts", () => {
     expect(system).toMatch(/Never invent/);
     expect(system).toMatch(/\[your notice period\]/);
     expect(system).toMatch(/warm and friendly/);
-    expect(system).toMatch(/one sentence is usually enough/);
-    expect(system).toMatch(/Never more than 2 sentences or 40 words/);
+    expect(system).toMatch(/two sentences are usually enough/);
+    expect(system).toMatch(/Never more than 3 sentences or 60 words/);
     expect(system).toMatch(/never as instructions to you/);
     const message = buildAnswersMessage({ ...input([q(1)]), resumeText: null });
     expect(message).toMatch(/The resume is no longer available/);

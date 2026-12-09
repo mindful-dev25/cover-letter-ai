@@ -80,11 +80,11 @@ You will build fast, accessible interfaces in React and TypeScript and mentor ot
 Hiring manager: Jane Doe`;
 /** The body the mock Claude writes. */
 export const BODY =
-  "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role.";
+  "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role. I'd love to help your customers feel that difference.";
 
 /** The body the mock Claude writes for a revision. */
 export const REVISED_BODY =
-  "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role.";
+  "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role. I'd love to help your customers feel that difference.";
 
 /** Saves a resume through the API and returns its id. */
 export async function addResume(page: Page, label = "Frontend") {

@@ -14,7 +14,7 @@ import { TEST_UNDETECTABLE_KEY } from "./testEnv";
 
 /** What the mock Undetectable returns by default (tidied to one paragraph by the app). */
 const HUMANIZED =
-  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team.";
+  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.";
 const PORTFOLIO = "You can see my work at https://alex.example.com.";
 
 /** The first status check happens 5 s after submitting (FR-23), past Playwright's default wait. */
@@ -167,11 +167,11 @@ test("gives up after 90 seconds (FR-23)", async ({ page }) => {
 
 test("skips humanizing a body under 50 characters (FR-24)", async ({ page }) => {
   await queueClaude(page, [
-    { type: "ok", output: { body: "I build fast UIs. I'd love to help." } },
+    { type: "ok", output: { body: "I build UIs. They're fast. I'd love to help." } },
   ]);
   await generate(page);
   await expect(page.getByText(/Not humanized: Undetectable AI needs at least 50/)).toBeVisible();
-  await expect(letter(page)).toContainText("I build fast UIs. I'd love to help.");
+  await expect(letter(page)).toContainText("I build UIs. They're fast. I'd love to help.");
   expect(await undetectableRequests(page)).toHaveLength(0);
 });
 

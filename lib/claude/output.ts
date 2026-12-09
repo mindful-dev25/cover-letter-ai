@@ -7,7 +7,7 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
   type: "object",
   properties: {
     subject: { type: "string", description: "Email subject line; empty for cover letters." },
-    body: { type: "string", description: "The 2 sentence body only." },
+    body: { type: "string", description: "The 3 sentence body only." },
     company: { type: "string", description: "Hiring company from the job description, or empty." },
     role: { type: "string", description: "Job title from the job description, or empty." },
     contact_name: {
@@ -38,9 +38,9 @@ export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
 
 export const MAX_SUBJECT_CHARS = 80;
 /** The most words the body may have (FR-15). */
-export const MAX_BODY_WORDS = 40;
+export const MAX_BODY_WORDS = 60;
 /** The sentences the body must have (FR-15). */
-export const BODY_SENTENCES = 2;
+export const BODY_SENTENCES = 3;
 
 export { countWords } from "@/lib/text/limits";
 

@@ -44,8 +44,20 @@ function answerAll(params?: { messages: Array<{ content: string }> }) {
 const createdAt = "2026-12-04T10:00:00.000Z";
 const FULL =
   "Hi Hiring Team,\n\nI rebuilt the dashboard. It cut load time by 40%.\n\nYou can see my work at https://alex.example.com.\n\nThank you,\nAlex Example";
-const Q1 = { id: crypto.randomUUID(), question: "Why Acme?", answer: "" };
-const Q2 = { id: crypto.randomUUID(), question: "Notice period?", answer: "" };
+const Q1 = {
+  id: crypto.randomUUID(),
+  question: "Why Acme?",
+  answer: "",
+  claudeAnswer: "",
+  humanizeDocId: "",
+};
+const Q2 = {
+  id: crypto.randomUUID(),
+  question: "Notice period?",
+  answer: "",
+  claudeAnswer: "",
+  humanizeDocId: "",
+};
 let draft: Draft;
 
 async function makeDraft(owner = OWNER) {
@@ -214,5 +226,38 @@ describe("POST /api/drafts/:id/answers", () => {
   it("refuses ids that aren't in the list", async () => {
     const response = await answer({ questions: [Q1], answerIds: [Q2.id] });
     expect(response.status).toBe(400);
+  });
+
+  it("revises the current answer with feedback, replacing a humanized one (FR-58)", async () => {
+    const humanized = {
+      ...Q1,
+      answer: "Humanized answer about the dashboard.",
+      claudeAnswer: "Claude's answer about the dashboard.",
+      humanizeDocId: "doc-9",
+    };
+    const response = await answer({
+      questions: [humanized],
+      answerIds: [Q1.id],
+      feedback: " Mention my mentoring. ",
+    });
+    expect(response.status).toBe(200);
+    const prompt = create.mock.calls[0]![0].messages[0].content as string;
+    expect(prompt).toContain(
+      "<current_answer>\nHumanized answer about the dashboard.\n</current_answer>",
+    );
+    expect(prompt).toContain("<feedback>\nMention my mentoring.\n</feedback>");
+    expect((await stored()).questions[0]).toEqual({
+      ...Q1,
+      answer: `Answer ${Q1.id}.`,
+      claudeAnswer: "",
+      humanizeDocId: "",
+    });
+  });
+
+  it("sends no current answers or feedback when answering afresh", async () => {
+    await answer({ questions: [{ ...Q1, answer: "Old." }], answerIds: [Q1.id] });
+    const prompt = create.mock.calls[0]![0].messages[0].content as string;
+    expect(prompt).not.toContain("<current_answer>");
+    expect(prompt).not.toContain("<feedback>");
   });
 });

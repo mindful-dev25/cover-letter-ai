@@ -11,7 +11,8 @@ import { AnswerQuestionsRequestSchema, claudeModelOf, currentVersion } from "@/l
 
 /**
  * POST /api/drafts/:id/answers — saves the question list, then has Claude answer the questions
- * in `answerIds` from the resume, job description and current letter (FR-53). For a guest one
+ * in `answerIds` from the resume, job description and current letter (FR-53), or, with
+ * `feedback`, rewrite their current answers to apply it (FR-58). For a guest one
  * request uses one of today's drafts however many questions it answers (FR-56); the owner has
  * no limit. When only some questions could be answered, those answers are saved and `warning`
  * says what happened to the rest.
@@ -41,7 +42,12 @@ export const POST = withErrors(
       resumeText: resume?.extractedText ?? null,
       jobDescription: draft.jobDescription,
       coverLetter: currentVersion(draft).fullText,
-      questions: toAnswer.map(({ id, question }) => ({ id, question })),
+      questions: toAnswer.map(({ id, question, answer }) => ({
+        id,
+        question,
+        currentAnswer: answer,
+      })),
+      feedback: input.feedback || undefined,
     });
     const failure = error instanceof ClaudeError ? error : null;
     if (answers.size === 0) {
@@ -58,7 +64,8 @@ export const POST = withErrors(
       ...latest,
       questions: input.questions.map((q) => {
         const answer = answers.get(q.id);
-        return answer === undefined ? q : { ...q, answer };
+        // A new answer from Claude replaces any humanized one (FR-57).
+        return answer === undefined ? q : { ...q, answer, claudeAnswer: "", humanizeDocId: "" };
       }),
       updatedAt: new Date().toISOString(),
     });

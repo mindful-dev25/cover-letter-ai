@@ -84,6 +84,8 @@ export const POST = withErrors(async (request: Request) => {
       id: crypto.randomUUID(),
       question,
       answer: "",
+      claudeAnswer: "",
+      humanizeDocId: "",
     })),
     createdAt: now,
     updatedAt: now,

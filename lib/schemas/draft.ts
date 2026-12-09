@@ -111,12 +111,17 @@ export const QUESTION_LIMITS = {
 
 /**
  * A question the application asks, found in the job description or added by the applicant,
- * with its answer: "" until Claude answers it, then editable (FR-51 – FR-55).
+ * with its answer: "" until Claude answers it, then editable (FR-51 – FR-55). When the answer
+ * shown was humanized (FR-57), `claudeAnswer` keeps Claude's own answer so the applicant can go
+ * back to it, and `humanizeDocId` is the Undetectable document it came from; both are "" when
+ * the answer shown is Claude's or the applicant's.
  */
 export const DraftQuestionSchema = z.object({
   id: z.uuid(),
   question: z.string(),
   answer: z.string(),
+  claudeAnswer: z.string().default(""),
+  humanizeDocId: z.string().default(""),
 });
 export type DraftQuestion = z.infer<typeof DraftQuestionSchema>;
 
@@ -238,6 +243,11 @@ const QuestionInputSchema = z.strictObject({
       QUESTION_LIMITS.answerChars,
       `Keep each answer under ${QUESTION_LIMITS.answerChars.toLocaleString("en-US")} characters.`,
     ),
+  claudeAnswer: z.string().trim().max(QUESTION_LIMITS.answerChars).default(""),
+  humanizeDocId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{0,128}$/)
+    .default(""),
 });
 const QuestionListSchema = z
   .array(QuestionInputSchema)
@@ -256,6 +266,15 @@ export const AnswerQuestionsRequestSchema = z
   .strictObject({
     questions: QuestionListSchema,
     answerIds: z.array(z.uuid()).min(1, "Pick a question to answer."),
+    /** What to change in the current answers (FR-58); without it, Claude answers afresh. */
+    feedback: z
+      .string()
+      .trim()
+      .max(
+        FEEDBACK_MAX_CHARS,
+        `Keep feedback under ${FEEDBACK_MAX_CHARS.toLocaleString("en-US")} characters.`,
+      )
+      .optional(),
   })
   .refine(
     (body) => body.answerIds.every((id) => body.questions.some((q) => q.id === id)),
@@ -288,3 +307,45 @@ export const UNLIMITED_USAGE: UsageStatus = {
 /** True when a guest has used all of today's drafts and revisions. */
 export const isUsedUp = (usage: UsageStatus | null) =>
   usage !== null && !usage.unlimited && usage.remaining === 0;
+
+/** Body of `POST /api/drafts/:id/answers/humanize`: the answers to humanize (FR-57). */
+export const HumanizeAnswersRequestSchema = z.strictObject({
+  questionIds: z.array(z.uuid()).min(1).max(QUESTION_LIMITS.maxQuestions),
+});
+
+/**
+ * Its answer: the Undetectable document of each answer sent, the answers too short to send, and
+ * the ones Undetectable refused, with its reason.
+ */
+export type HumanizeAnswersStarted = {
+  jobs: { questionId: string; docId: string }[];
+  tooShort: string[];
+  failed: string[];
+  message: string | null;
+};
+
+/** Body of `POST /api/drafts/:id/answers/humanize/status`: the documents still being checked. */
+export const HumanizeAnswersStatusRequestSchema = z.strictObject({
+  jobs: z
+    .array(
+      z.strictObject({
+        questionId: z.uuid(),
+        docId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+      }),
+    )
+    .min(1)
+    .max(QUESTION_LIMITS.maxQuestions),
+});
+
+/**
+ * Its answer: the draft with every finished answer saved, the questions still `pending`, the
+ * ones where Claude's answer was `kept` because humanizing lost a [placeholder], and the ones
+ * whose check `failed`, with the reason.
+ */
+export type HumanizeAnswersStatus = {
+  draft: Draft;
+  pending: string[];
+  kept: string[];
+  failed: string[];
+  message: string | null;
+};

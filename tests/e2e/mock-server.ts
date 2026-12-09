@@ -28,11 +28,11 @@ let documents = new Map<string, MockDocument>();
 let requests: RecordedRequest[] = [];
 
 const BODY =
-  "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role.";
+  "I led the rebuild of Brightpath Labs' customer dashboard in React and TypeScript, cutting page load time by 40%. I'd bring the same focus on fast, accessible interfaces to this role. I'd love to help your customers feel that difference.";
 
 /** The body for a revision request (one with feedback), so tests can tell them apart. */
 const REVISED_BODY =
-  "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role.";
+  "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role. I'd love to help your customers feel that difference.";
 
 /** A plausible answer: the subject only for emails, and a contact if the job names one. */
 function defaultOutput(request: { system?: string; messages?: Array<{ content: string }> }) {
@@ -59,13 +59,15 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
 function answersOutput(request: { messages?: Array<{ content: string }> }, texts?: unknown) {
   const prompt = request.messages?.[0]?.content ?? "";
   const questions = [...prompt.matchAll(/<question id="([^"]+)">\n([\s\S]*?)\n<\/question>/g)];
+  // With feedback (FR-58) the answers say so, so tests can tell a revision from a first answer.
+  const lead = prompt.includes("<feedback>") ? "Revised answer to" : "Answering";
   return {
     answers: questions.map(([, id, question], i) => ({
       id,
       answer:
         Array.isArray(texts) && typeof texts[i] === "string"
           ? texts[i]
-          : `Answering "${question!.trim().replace(/[.!?]/g, "")}": I rebuilt Brightpath Labs' customer dashboard in React and TypeScript, and I'd love to bring that care to your team.`,
+          : `${lead} "${question!.trim().replace(/[.!?]/g, "")}": I rebuilt Brightpath Labs' customer dashboard in React and TypeScript, and I'd love to bring that care to your team.`,
     })),
   };
 }
@@ -85,7 +87,15 @@ function message(model: string, text: string, stopReason: string) {
 
 /** The default humanized body; the trailing newline checks that the app tidies it. */
 const HUMANIZED_BODY =
-  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team.\n";
+  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.\n";
+
+/** An answer to an application question (FR-57) comes back marked; a letter body as above. */
+const humanizedFor = (content: string) =>
+  /^(Answering|Revised answer to) "/.test(content)
+    ? content
+        .replace(/^Answering/, "Humanized answer to")
+        .replace(/^Revised answer to/, "Humanized revised answer to")
+    : HUMANIZED_BODY;
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -140,7 +150,7 @@ const server = createServer(async (req, res) => {
       documents.set(id, {
         input: body.content ?? "",
         pollsLeft: next.type === "never" ? Infinity : (next.pendingPolls ?? 0),
-        output: next.type === "ok" ? (next.output ?? HUMANIZED_BODY) : null,
+        output: next.type === "ok" ? (next.output ?? humanizedFor(body.content ?? "")) : null,
       });
       return send(res, 200, { status: "Document submitted successfully", id });
     }

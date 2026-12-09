@@ -17,7 +17,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Hosting | Netlify (Next.js runtime on Netlify Functions) | User |
 | Users | Single user, deployed online | User |
 | Stored resume data | Extracted text + original PDF file name only. The PDF file itself is never stored | User |
-| Letter length | Body of **2 short sentences**, 40 words at most (plus greeting, portfolio line and sign-off); warm and friendly. No project links | User |
+| Letter length | Body of **3 short sentences**, 60 words at most (plus greeting, portfolio line and sign-off); warm and friendly. No project links | User |
 | Name / portfolio URL | Set **per resume** | User |
 | LLM | Claude via the official Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | User |
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
@@ -83,7 +83,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 Claude writes only the **body** (and the **subject** for emails). The app builds the rest from fixed templates, so the greeting, portfolio line and sign-off are always correct.
 
-- **FR-15 Body** — exactly 2 short sentences, 40 words at most, warm and friendly, specific to the job description, drawing only on facts in the selected resume. No made-up skills, employers, numbers or degrees.
+- **FR-15 Body** — exactly 3 short sentences, 60 words at most, warm and friendly, specific to the job description, drawing only on facts in the selected resume. No made-up skills, employers, numbers or degrees.
 - **FR-16 Portfolio line** — always present, after the body, using the selected resume's portfolio URL. Text, exactly: `You can see my work at <url>.` The URL is a clickable link in the PDF.
 - **FR-17 Email format:**
 
@@ -92,7 +92,7 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 
   Hi <hiring manager name, or "Hiring Team">,
 
-  <body: 2 short sentences>
+  <body: 3 short sentences>
 
   You can see my work at <url>.
 
@@ -108,7 +108,7 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
   ```
   Dear <hiring manager name, or "Hiring Manager">,
 
-  <body: 2 short sentences>
+  <body: 3 short sentences>
 
   You can see my work at <url>.
 
@@ -149,10 +149,12 @@ Many applications ask their own written questions besides the cover letter ("Why
 
 - **FR-51 Found questions** — when a draft is generated, Claude also returns the questions the job description asks applicants to answer, word for word with any stated length (rhetorical questions in the ad are left out). They are saved with the draft, unanswered, at most 15.
 - **FR-52 Own questions** — under the letter, an **Application questions** section lists them. The user can add questions, reword or remove any, and edit answers by hand. Changes are saved when a field loses focus or a question is added or removed (`PUT /api/drafts/:id/questions`).
-- **FR-53 Answers** — **Answer N questions** answers all unanswered questions; **Answer** / **Rewrite** on one question answers just that one (`POST /api/drafts/:id/answers`). Claude answers from the resume, the job description and the current letter, warm and friendly but professional, first person, using only facts from the resume and letter. A fact it can't know (salary, notice period, start date, work authorization) is left as a bracketed placeholder such as `[your notice period]`. Length: short. Usually one sentence, never more than 2 sentences or 40 words, even when the question allows more; within a smaller limit the question states, in words or characters. The app checks the length and asks Claude once more if an answer breaks it. Questions are answered three per Claude request, with the requests running side by side, so even 15 questions fit the function time limit. If some requests fail, the answers that worked are saved and a note says how many are missing.
+- **FR-53 Answers** — **Answer N questions** answers all unanswered questions; **Answer** / **Rewrite** on one question answers just that one (`POST /api/drafts/:id/answers`). Claude answers from the resume, the job description and the current letter, warm and friendly but professional, first person, using only facts from the resume and letter. A fact it can't know (salary, notice period, start date, work authorization) is left as a bracketed placeholder such as `[your notice period]`. Length: short. Usually two sentences, never more than 3 sentences or 60 words, even when the question allows more; within a smaller limit the question states, in words or characters. The app checks the length and asks Claude once more if an answer breaks it. Questions are answered three per Claude request, with the requests running side by side, so even 15 questions fit the function time limit. If some requests fail, the answers that worked are saved and a note says how many are missing.
 - **FR-54** Each answer shows its word count (or character count), against the stated limit when there is one, highlighted when over.
 - **FR-55** *Copy* on each answer, and *Copy all answers* (each question followed by its answer).
-- **FR-56 Daily limit** — for a guest, one Answer click uses one of the day's drafts (FR-44), however many questions it answers; a request where every question failed uses none. The server checks the limit before calling Claude, as in FR-47.
+- **FR-56 Daily limit** — for a guest, one Answer (or Revise answer, FR-58) click uses one of the day's drafts (FR-44), however many questions it answers; a request where every question failed uses none. The server checks the limit before calling Claude, as in FR-47.
+- **FR-57 Humanized answers** — when the draft's humanizer is on, every answer Claude writes (or revises) is then sent to Undetectable AI with the draft's humanizer settings (`POST /api/drafts/:id/answers/humanize`), and the browser checks the batch every 5 s for up to 90 s (`POST /api/drafts/:id/answers/humanize/status`), like the letter (FR-23). Each finished answer replaces Claude's, which is kept: *Use Claude's answer* goes back to it, and *Humanize* sends an answer again (also after a failure). All finished answers of one check are saved together, so they never overwrite each other. Answers under Undetectable's 50 character minimum stay as Claude wrote them, with a note. If humanizing changes or drops a `[placeholder]`, Claude's answer is kept, with a note, so no gap to fill in is hidden. Humanizing doesn't count toward the daily limit, but uses Undetectable credits for each answer.
+- **FR-58 Feedback on answers** — *Feedback* on an answered question opens a box; *Revise answer* sends Claude the resume, the job description, the letter, the question, its current answer (as shown, including hand edits or humanizing) and the feedback, and Claude rewrites that answer under the same rules (FR-53). The new answer replaces the old one and is humanized again when the humanizer is on (FR-57).
 
 ### 4.8 Export
 
@@ -178,7 +180,7 @@ This is separate from the failed-login limit in FR-4.
 
 - **FR-44 Limit** — applies to **guests only**; the owner (FR-1) has no limit. Guests at one IP address may make at most **6 new drafts and revisions in any rolling 24-hour window** (all guests at that IP share it). A slot frees up exactly 24 hours after it was used. The number comes from the environment variable `DAILY_DRAFT_LIMIT`, default `6`.
 - **FR-45 What counts:**
-  - Counts: each successful **Generate** (FR-13), for both cover letters and emails, each successful feedback revision (FR-28), and each successful **Answer** request for application questions (FR-56).
+  - Counts: each successful **Generate** (FR-13), for both cover letters and emails, each successful feedback revision (FR-28), and each successful **Answer** or **Revise answer** request for application questions (FR-56, FR-58).
   - Does not count: humanizing or **Retry humanize**, manual edits, restoring versions, opening drafts from History, copying, and PDF downloads.
   - A Generate or revision that fails (Claude error, refusal, validation error) does not use a slot. One that succeeds uses its slot even if humanizing then fails.
 - **FR-46 Display** — next to the Generate button a guest sees "*N of 6 drafts left today*" and the owner "*Unlimited drafts*". When none are left, Generate and Revise are disabled and the app shows when the next slot frees up (local time, e.g. "Next draft available at 3:42 PM").
@@ -196,7 +198,7 @@ This is separate from the failed-login limit in FR-4.
 - **CL-3** Thinking: adaptive (the default on these models). Effort `low` by default to keep each call short (see NFR-3); configurable in code.
 - **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
 - **CL-5** Prompt rules (system prompt):
-  - Body is exactly 2 short sentences, 40 words at most; no greeting, sign-off, link or portfolio line in the body.
+  - Body is exactly 3 short sentences, 60 words at most; no greeting, sign-off, link or portfolio line in the body.
   - Use only facts found in the resume text; never invent experience, metrics or credentials.
   - Match the most relevant resume point to the job's key requirement.
   - Warm, friendly and plain tone; no clichés ("I am writing to express my interest…"), no em dashes.
@@ -238,7 +240,7 @@ Listing resumes uses the store's `list()` plus one read per resume, which is fin
 | humanize | `{ enabled, readability, strength, model }` | |
 | currentVersionId | string | |
 | versions | array of version objects (below) | stored with the draft, so a draft is one read and one write |
-| questions | array of `{ id, question, answer }` | application questions (FR-51); `answer` is "" until answered; drafts saved before have none |
+| questions | array of `{ id, question, answer, claudeAnswer, humanizeDocId }` | application questions (FR-51); `answer` is "" until answered; `claudeAnswer` is Claude's answer when the one shown is humanized, else "" (FR-57); `humanizeDocId` is the Undetectable document it came from; drafts saved before have none |
 | createdAt, updatedAt | ISO-8601 string | |
 
 Version object:
@@ -309,7 +311,7 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 9. Netlify Blobs holds resume text and file names, but no PDF files.
 10. Every generated letter ends its body section with "You can see my work at <portfolio URL>." and has no contact details besides the name.
 11. As a guest, from one IP address, the first 6 Generates and revisions in 24 hours succeed. The 7th is refused with HTTP 429 and a message saying when the next one is available, and no Claude call is made. Exactly 24 hours after the first, one more is allowed. Logged in as the owner, there is no limit.
-12. A job description that lists questions gives a draft with those questions under the letter. *Answer N questions* answers them all in one go, within any stated word limit; I can add my own questions, edit or rewrite answers, and copy them. They're kept with the draft in History.
+12. A job description that lists questions gives a draft with those questions under the letter. *Answer N questions* answers them all in one go, within any stated word limit; I can add my own questions, edit or rewrite answers, give feedback on an answer, and copy them. With the humanizer on, the answers are humanized and Claude's answer is one click away. They're kept with the draft in History.
 
 ## 11. Open questions
 

@@ -13,7 +13,7 @@ import {
 } from "./helpers";
 
 const HUMANIZED =
-  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team.";
+  "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.";
 const PORTFOLIO = "You can see my work at https://alex.example.com.";
 const coverLetter = (body: string) =>
   ["Dear Jane Doe,", body, PORTFOLIO, "Sincerely,\nAlex Example"].join("\n\n");

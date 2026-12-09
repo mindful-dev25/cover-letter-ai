@@ -73,7 +73,7 @@ Open **Generator** (the home page).
    - **Undetectable**: the strongest rewrite, a little slower.
 6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait.
 
-The body is always short: 2 warm, friendly sentences (40 words at most) that link one strong point from your resume to the job. The output type, model and humanizer choices are remembered for next time.
+The body is always short: 3 warm, friendly sentences (60 words at most) that link one or two strong points from your resume to the job. The output type, model and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 
@@ -110,11 +110,23 @@ Many job postings ask questions besides the cover letter, such as "Why do you wa
 
 - **Add a question** for anything the posting didn't list, for example a question from the application form. You can reword or **Remove** any question.
 - **Answer N questions** answers every unanswered question at once; **Answer** on a question answers just that one.
-- Answers are short, usually a single sentence and never more than 2 sentences or 40 words, and stay within any limit the question states, such as "(max 100 words)".
+- Answers are short, usually two sentences and never more than 3 sentences or 60 words, and stay within any limit the question states, such as "(max 100 words)".
+- With **Humanize with Undetectable AI** on (the same switch as for the letter), each answer is humanized after Claude writes it, using the same mode. Claude's answer stays in the box until Undetectable AI is done, usually under a minute.
 
 ![The questions answered, with word counts](docs/screenshots/questions-answered.png)
 
 Claude answers in your voice using only facts from your resume, the job description and the letter. Anything it can't know, like your notice period, salary or start date, is left as a placeholder in square brackets, such as `[your notice period]`: replace it before you send. Each answer shows its word count (against the question's limit, if it has one). Edit an answer by hand, **Rewrite** it, **Copy** it, or **Copy all answers** to get every question with its answer. Questions and answers are saved with the draft.
+
+To change an answer without rewriting it from scratch, click **Feedback** under it, say what you want (for example "mention my mentoring work" or "make it more enthusiastic") and click **Revise answer**. Claude rewrites the answer shown, including your own edits, and it's humanized again if the humanizer is on. Like **Answer**, each revision uses one of a guest's daily drafts.
+
+![Feedback on one answer](docs/screenshots/answer-feedback.png)
+
+A humanized answer says **Humanized by Undetectable AI**; **Use Claude's answer** switches back, and **Humanize** sends it again. Some answers stay as Claude wrote them, with a note saying why:
+
+- answers under 50 characters, which Undetectable AI doesn't accept;
+- answers where humanizing changed a `[placeholder]`, so you can still see what to fill in.
+
+Humanizing answers uses Undetectable AI credits for every answer, just like the letter.
 
 ### 8. Find past drafts in History
 
@@ -223,7 +235,7 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 2. **Timings (NFR-4).** In the browser's developer tools (**Network** tab), the `generate` request should take about 15 seconds or less, and humanizing (the `humanize` request plus the `humanize/…` checks every 5 seconds) usually under 60 seconds. Try a few drafts, as the first request after a quiet period is slower.
 3. **Acceptance criteria** ([requirements.md §10](requirements.md#10-acceptance-criteria-summary)) on the live site:
    - upload 3 PDFs at once and set each one's name and portfolio URL;
-   - an email: subject, "Hi …,", 2 short sentences, the portfolio line, "Thank you," and the name;
+   - an email: subject, "Hi …,", 3 short sentences, the portfolio line, "Thank you," and the name;
    - a cover letter: no subject, the portfolio line at the end;
    - humanizing changes only the body, and the Claude original is one click away;
    - feedback makes a new version (humanized again when the switch is on);
@@ -236,7 +248,7 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 
 ## Security and privacy
 
-- **What leaves the server:** resume text and job descriptions go only to Anthropic, and the letter body only to Undetectable AI. PDFs never leave the browser. There are no analytics or trackers.
+- **What leaves the server:** resume text and job descriptions go only to Anthropic, and the letter body and application answers only to Undetectable AI. PDFs never leave the browser. There are no analytics or trackers.
 - **Secrets** live only in Netlify's environment variables. The Settings page shows whether each key is set, never its value.
 - **Logs** record what failed and where, never request contents: no resume text, job descriptions, letters or keys (`lib/log.ts`).
 - **Headers** (`lib/securityHeaders.ts`, applied in `next.config.ts`): a Content Security Policy that only allows this site, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and a strict `Referrer-Policy`.

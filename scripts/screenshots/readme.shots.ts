@@ -5,7 +5,13 @@
  */
 import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, queueClaude, resetTestData, useUniqueIp } from "../../tests/e2e/helpers";
+import {
+  login,
+  queueClaude,
+  queueUndetectable,
+  resetTestData,
+  useUniqueIp,
+} from "../../tests/e2e/helpers";
 
 const OUT = path.join(__dirname, "..", "..", "docs", "screenshots");
 const fixture = (name: string) => path.join(__dirname, "..", "..", "tests", "fixtures", name);
@@ -145,16 +151,36 @@ test("README screenshots", async ({ page, context, browser }) => {
       type: "ok",
       output: {
         answers: [
-          "Acme's focus on fast, accessible dashboards matches the work I enjoy most, like rebuilding Brightpath Labs' customer dashboard so pages load 40% faster.",
+          "Acme's focus on fast, accessible dashboards matches the work I enjoy most, like rebuilding Brightpath Labs' customer dashboard so pages load 40% faster. I'd love to bring that care to your customers.",
           "My notice period is [your notice period].",
         ],
       },
     },
   ]);
+  // The humanizer is on, so the first answer is humanized too; the second is too short to send.
+  await queueUndetectable(page, [
+    {
+      type: "ok",
+      output:
+        "Acme's focus on fast, accessible dashboards is the kind of work I enjoy most. At Brightpath Labs I rebuilt the customer dashboard so pages load 40% faster, and I'd love to bring that care to your customers.",
+    },
+  ]);
   await questions.getByRole("button", { name: "Answer 2 questions" }).click();
-  await expect(questions.getByLabel("Answer to question 2", { exact: true })).not.toHaveValue("");
+  await expect(questions.getByText("Humanized by Undetectable AI.")).toBeVisible({
+    timeout: 30_000,
+  });
   await settle(page);
   await shot(questions, "questions-answered.png");
+
+  // --- Feedback on one answer ---
+  await questions.getByRole("button", { name: "Give feedback on answer 1" }).click();
+  await questions
+    .getByLabel("Feedback on answer 1", { exact: true })
+    .fill("Mention that I mentor other engineers.");
+  await settle(page);
+  await page.getByLabel("Feedback on answer 1", { exact: true }).focus();
+  await shot(questions.getByRole("listitem").first(), "answer-feedback.png");
+  await questions.getByRole("button", { name: "Cancel" }).click();
 
   // --- Export buttons ---
   await shot(result.getByRole("group", { name: "Export" }), "export.png");

@@ -1,5 +1,5 @@
 import type { OutputType } from "@/lib/schemas/draft";
-import { MAX_BODY_WORDS } from "./output";
+import { BODY_SENTENCES, MAX_BODY_WORDS } from "./output";
 
 const FORMAT: Record<OutputType, string> = {
   cover_letter: `The app wraps your body in a short cover letter:
@@ -32,12 +32,12 @@ Write "subject" as a plain email subject under 80 characters that names the role
 
 /** System prompt for a new draft (CL-5). Stable per output type, so it caches well. */
 export function buildSystemPrompt(outputType: OutputType): string {
-  return `You write the core of job applications for one applicant. You get their resume and a job description, and you write the body: two short sentences that make the case for this applicant in this job.
+  return `You write the core of job applications for one applicant. You get their resume and a job description, and you write the body: three short sentences that make the case for this applicant in this job.
 
 ${FORMAT[outputType]}
 
 Rules for "body":
-- Exactly 2 short sentences, ${MAX_BODY_WORDS} words at most in total (about 20 each), in the first person, as one paragraph. Brief beats complete: one strong point is enough.
+- Exactly ${BODY_SENTENCES} short sentences, ${MAX_BODY_WORDS} words at most in total (about 20 each), in the first person, as one paragraph. Brief beats complete: one or two strong points are enough.
 - Warm and friendly, like a note to someone you'd enjoy working with: genuine, upbeat and human, never stiff or salesy. It's fine to show real enthusiasm for what the company does, in your own words.
 - Pick the one resume point that best matches the job's key requirement, and connect it to what the job needs.
 - Use only facts stated in the resume. Never invent or embellish skills, employers, job titles, numbers, dates or degrees. If the resume lacks something the job asks for, leave it out rather than claim it.

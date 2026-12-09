@@ -39,7 +39,7 @@ const claudeReply = {
       type: "text",
       text: JSON.stringify({
         subject: "Application for Frontend Engineer – Acme",
-        body: "I led the rebuild of Brightpath's dashboard in React. It cut load time by 40%.",
+        body: "I led the rebuild of Brightpath's dashboard in React. It cut load time by 40%. I'd love to do that for you.",
         company: "Acme",
         role: "Frontend Engineer",
         contact_name: "",
@@ -109,7 +109,7 @@ describe("POST /api/generate", () => {
       versions: [{ kind: "generated", subject: "Application for Frontend Engineer – Acme" }],
     });
     expect(draft.versions[0].fullText).toBe(
-      "Hi Hiring Team,\n\nI led the rebuild of Brightpath's dashboard in React. It cut load time by 40%.\n\nYou can see my work at https://alex.example.com.\n\nThank you,\nAlex Example",
+      "Hi Hiring Team,\n\nI led the rebuild of Brightpath's dashboard in React. It cut load time by 40%. I'd love to do that for you.\n\nYou can see my work at https://alex.example.com.\n\nThank you,\nAlex Example",
     );
     const stored = await draftRoute.GET(new Request("http://x"), {
       params: Promise.resolve({ id: draft.id }),
