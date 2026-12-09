@@ -65,16 +65,28 @@ describe("findAnswerProblems", () => {
     expect(findAnswerProblems({ answers: [{ id: q(2).id, answer: "  " }] }, [q(2)])[0]).toMatch(
       /empty/,
     );
-    // Short even when the question allows more: 60 words and 3 sentences at most.
-    const long = `${"word ".repeat(ANSWER_SETTINGS.maxWords)}more.`;
+    // Short even when the question allows more: asked for 60 words and 3 sentences at most;
+    // a few words over is accepted, a stated limit never is.
+    const near = `${"word ".repeat(ANSWER_SETTINGS.maxWords + 2)}more.`;
+    expect(
+      findAnswerProblems({ answers: [{ id: q(2).id, answer: near }] }, [q(2, "Why us?")]),
+    ).toEqual([]);
+    expect(
+      findAnswerProblems({ answers: [{ id: q(2).id, answer: near }] }, [
+        q(2, "Why us? (max 60 words)"),
+      ]),
+    ).toEqual([expect.stringMatching(/63 words, over its 60 word limit/)]);
+    const long = `${"word ".repeat(ANSWER_SETTINGS.hardMaxWords)}more.`;
     expect(
       findAnswerProblems({ answers: [{ id: q(2).id, answer: long }] }, [
         q(2, "Tell us about you (max 200 words)"),
       ]),
-    ).toEqual([expect.stringMatching(/61 words, over its 60 word limit/)]);
+    ).toEqual([expect.stringMatching(/71 words, over its 60 word limit/)]);
     expect(
-      findAnswerProblems({ answers: [{ id: q(2).id, answer: "One. Two. Three. Four." }] }, [q(2)]),
-    ).toEqual([expect.stringMatching(/4 sentences, over the 3 sentence limit/)]);
+      findAnswerProblems({ answers: [{ id: q(2).id, answer: "One. Two. Three. Four. Five." }] }, [
+        q(2),
+      ]),
+    ).toEqual([expect.stringMatching(/5 sentences, over the 3 sentence limit/)]);
     expect(
       findAnswerProblems(
         { answers: [{ id: q(2).id, answer: "I can start in [your notice period]." }] },

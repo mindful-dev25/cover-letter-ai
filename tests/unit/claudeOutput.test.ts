@@ -3,6 +3,7 @@ import {
   countSentences,
   countWords,
   findOutputProblems,
+  BODY_LIMITS,
   MAX_BODY_WORDS,
   normalizeOutput,
 } from "@/lib/claude/output";
@@ -35,17 +36,26 @@ describe("findOutputProblems", () => {
     expect(findOutputProblems(output(three), "cover_letter")).toEqual([]);
   });
 
-  it("rejects a body over the word limit (FR-15)", () => {
-    const long = `I ${"really ".repeat(30)}loved it. And ${"very ".repeat(30)}much so. Truly.`;
-    expect(countWords(long)).toBeGreaterThan(MAX_BODY_WORDS);
+  it("rejects a body well over the word limit (FR-15)", () => {
+    const long = `I ${"really ".repeat(35)}loved it. And ${"very ".repeat(35)}much so. Truly.`;
+    expect(countWords(long)).toBeGreaterThan(BODY_LIMITS.maxWords);
     expect(findOutputProblems(output(long), "email")).toContainEqual(
-      expect.stringMatching(new RegExp(`${MAX_BODY_WORDS} words at most`)),
+      expect.stringMatching(new RegExp(`${MAX_BODY_WORDS} words at most, but it has 77`)),
     );
+  });
+
+  it("accepts a body a few words over, or a sentence off, rather than failing the draft", () => {
+    // 62 words: the draft that failed in production.
+    const near = `I ${"really ".repeat(27)}loved it. And ${"very ".repeat(28)}much so. Truly.`;
+    expect(countWords(near)).toBe(62);
+    expect(findOutputProblems(output(near), "email")).toEqual([]);
+    expect(findOutputProblems(output("I shipped it. I'd love to help."), "email")).toEqual([]);
+    expect(findOutputProblems(output(`${three} Four.`), "email")).toEqual([]);
   });
 
   it("rejects wrong sentence counts, greetings, sign-offs and URLs (FR-15, CL-5)", () => {
     expect(findOutputProblems(output("Just one sentence."), "email")[0]).toMatch(/must be 3/);
-    expect(findOutputProblems(output(`${three} Four.`), "email")[0]).toMatch(/has 4/);
+    expect(findOutputProblems(output(`${three} Four. Five.`), "email")[0]).toMatch(/has 5/);
     expect(findOutputProblems(output(`Hi there, ${three}`), "email")).toContainEqual(
       expect.stringMatching(/greeting/),
     );
@@ -102,7 +112,7 @@ describe("normalizeOutput", () => {
 describe("prompts", () => {
   it("states the rules and the format for each output type (CL-5)", () => {
     const email = buildSystemPrompt("email");
-    expect(email).toMatch(/Exactly 3 short sentences, 60 words at most/);
+    expect(email).toMatch(/Exactly 3 short sentences, about 50 words and never more than 60/);
     expect(email).toMatch(/Warm and friendly/);
     expect(email).toMatch(/Never invent/);
     expect(email).toMatch(/"questions": the questions the application asks/);

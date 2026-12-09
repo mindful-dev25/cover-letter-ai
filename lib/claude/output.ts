@@ -37,10 +37,22 @@ export const ClaudeLetterSchema = z.object({
 export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
 
 export const MAX_SUBJECT_CHARS = 80;
-/** The most words the body may have (FR-15). */
+/** The length Claude aims for, and the most it is asked to write (FR-15). */
+export const TARGET_BODY_WORDS = 50;
 export const MAX_BODY_WORDS = 60;
-/** The sentences the body must have (FR-15). */
+/** The sentences Claude is asked to write (FR-15). */
 export const BODY_SENTENCES = 3;
+/**
+ * What the check accepts, a little beyond what Claude is asked for. Claude counts words a bit
+ * differently ("40%", "React-based", "Brightpath Labs'") and sometimes ends a few words over; a
+ * draft that is 2 words long or one sentence off is fine, and failing it showed an error instead.
+ * Only drafts clearly off are sent back to Claude.
+ */
+export const BODY_LIMITS = {
+  maxWords: MAX_BODY_WORDS + 10,
+  minSentences: BODY_SENTENCES - 1,
+  maxSentences: BODY_SENTENCES + 1,
+} as const;
 
 export { countWords } from "@/lib/text/limits";
 
@@ -70,11 +82,11 @@ export function findOutputProblems(output: ClaudeLetter, outputType: OutputType)
   const problems: string[] = [];
   const body = output.body.trim();
   const sentences = countSentences(body);
-  if (sentences !== BODY_SENTENCES) {
+  if (sentences < BODY_LIMITS.minSentences || sentences > BODY_LIMITS.maxSentences) {
     problems.push(`the body must be ${BODY_SENTENCES} sentences, but it has ${sentences}`);
   }
   const words = countWords(body);
-  if (words > MAX_BODY_WORDS) {
+  if (words > BODY_LIMITS.maxWords) {
     problems.push(`the body must be ${MAX_BODY_WORDS} words at most, but it has ${words}`);
   }
   if (GREETING.test(body)) problems.push("the body must not start with a greeting");

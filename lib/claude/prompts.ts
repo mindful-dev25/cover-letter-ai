@@ -1,5 +1,5 @@
 import type { OutputType } from "@/lib/schemas/draft";
-import { BODY_SENTENCES, MAX_BODY_WORDS } from "./output";
+import { BODY_SENTENCES, MAX_BODY_WORDS, TARGET_BODY_WORDS } from "./output";
 
 const FORMAT: Record<OutputType, string> = {
   cover_letter: `The app wraps your body in a short cover letter:
@@ -37,7 +37,7 @@ export function buildSystemPrompt(outputType: OutputType): string {
 ${FORMAT[outputType]}
 
 Rules for "body":
-- Exactly ${BODY_SENTENCES} short sentences, ${MAX_BODY_WORDS} words at most in total (about 20 each), in the first person, as one paragraph. Brief beats complete: one or two strong points are enough.
+- Exactly ${BODY_SENTENCES} short sentences, about ${TARGET_BODY_WORDS} words and never more than ${MAX_BODY_WORDS} in total, in the first person, as one paragraph. Brief beats complete: one or two strong points are enough.
 - Warm and friendly, like a note to someone you'd enjoy working with: genuine, upbeat and human, never stiff or salesy. It's fine to show real enthusiasm for what the company does, in your own words.
 - Pick the one resume point that best matches the job's key requirement, and connect it to what the job needs.
 - Use only facts stated in the resume. Never invent or embellish skills, employers, job titles, numbers, dates or degrees. If the resume lacks something the job asks for, leave it out rather than claim it.
