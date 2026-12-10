@@ -133,10 +133,16 @@ describe("answerQuestions", () => {
 });
 
 describe("answer prompts", () => {
-  it("uses only resume facts, leaves gaps as placeholders and treats inputs as data", () => {
+  it("uses only resume facts, rarely leaves placeholders and treats inputs as data", () => {
     const system = buildAnswersSystemPrompt();
     expect(system).toMatch(/Never invent/);
+    // Placeholders only for one fact only the applicant knows; open answers for the rest.
+    expect(system).toMatch(/Placeholders are a last resort/);
+    expect(system).toMatch(/Never answer these with a placeholder/);
+    expect(system).toMatch(/open to discussing pay/);
     expect(system).toMatch(/\[your notice period\]/);
+    expect(system).toMatch(/At most one placeholder in an answer/);
+    expect(system).not.toMatch(/personal reason/);
     expect(system).toMatch(/warm and friendly/);
     expect(system).toMatch(/two sentences are usually enough/);
     expect(system).toMatch(/Never more than 3 sentences or 60 words/);
