@@ -100,6 +100,31 @@ test("finds the job's questions, answers them and saves edits (FR-51 – FR-56)"
   await expect(region.getByRole("button", { name: "Rewrite question 1" })).toBeDisabled();
 });
 
+test("revises all answers with one piece of feedback (FR-58)", async ({ page }) => {
+  await generate(page);
+  const region = questions(page);
+  await region.getByRole("button", { name: "Answer 2 questions" }).click();
+  await expect(answerFor(page, 2)).toHaveValue(/^Answering "Which project/);
+  await answerFor(page, 2).fill("My own words about the dashboard rebuild.");
+  await answerFor(page, 2).blur();
+
+  await region.getByRole("button", { name: "Feedback on all answers" }).click();
+  await region
+    .getByLabel("Feedback on all answers", { exact: true })
+    .fill("Sound more enthusiastic.");
+  await region.getByRole("button", { name: "Revise 2 answers" }).click();
+  await expect(answerFor(page, 1)).toHaveValue(/^Revised answer to "Why do you want/);
+  await expect(answerFor(page, 2)).toHaveValue(/^Revised answer to "Which project/);
+  await expect(region.getByLabel("Feedback on all answers", { exact: true })).toHaveCount(0);
+  // One click is one use, and Claude saw each current answer, hand edits included.
+  await expect(badge(page)).toContainText("0 of 3 drafts left today");
+  const requests = await claudeRequests(page);
+  const revision = (requests.at(-1)?.body.messages as Array<{ content: string }>)[0]!.content;
+  expect(revision).toContain("<feedback>\nSound more enthusiastic.\n</feedback>");
+  expect(revision).toContain("<current_answer>\nMy own words about the dashboard rebuild.");
+  expect(revision).toContain('<current_answer>\nAnswering "Why do you want');
+});
+
 test("offers to add questions when the job lists none", async ({ page }) => {
   await generate(page, JOB);
   const region = questions(page);

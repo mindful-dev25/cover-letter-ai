@@ -43,6 +43,9 @@ type Props = {
   flush: () => Promise<unknown>;
 };
 
+/** `feedbackFor` when the feedback box for all answers is open (FR-58). */
+const ALL_ANSWERS = "all";
+
 const snapshot = (list: readonly DraftQuestion[]) =>
   JSON.stringify(
     list.map((q) => [q.id, q.question.trim(), q.answer.trim(), q.claudeAnswer, q.humanizeDocId]),
@@ -75,7 +78,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const [newQuestion, setNewQuestion] = useState("");
   const [answering, setAnswering] = useState<ReadonlySet<string>>(new Set());
   const [humanizing, setHumanizing] = useState<ReadonlySet<string>>(new Set());
-  /** The answer whose feedback box is open, and what's typed in it. */
+  /** The answer whose feedback box is open (or ALL_ANSWERS), and what's typed in it. */
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -273,7 +276,9 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
     else if (!humanizeOn) {
       toast.success(
         feedbackText
-          ? "Answer revised."
+          ? ids.length === 1
+            ? "Answer revised."
+            : `${ids.length} answers revised.`
           : ids.length === 1
             ? "Answer written."
             : `${ids.length} answers written.`,
@@ -341,6 +346,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
             const smoothing = humanizing.has(q.id);
             const answered = Boolean(q.answer.trim());
             const feedbackOpen = feedbackFor === q.id;
+            const revising = feedbackOpen || feedbackFor === ALL_ANSWERS;
             return (
               <li
                 key={q.id}
@@ -368,7 +374,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                       className="flex items-center gap-2 rounded-lg bg-accent/60 px-3 py-2 text-sm text-accent-foreground"
                     >
                       <Loader2Icon aria-hidden className="size-4 animate-spin" />
-                      {feedbackOpen
+                      {revising
                         ? "Claude is revising this answer…"
                         : "Claude is writing this answer…"}
                     </p>
@@ -587,6 +593,21 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                   : `Answer ${unanswered.length} questions`}
             </Button>
           )}
+          {answeredItems.length > 1 && feedbackFor !== ALL_ANSWERS && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setFeedbackFor(ALL_ANSWERS);
+                setFeedback("");
+              }}
+            >
+              <MessageSquareTextIcon aria-hidden />
+              Feedback on all answers
+            </Button>
+          )}
           {answeredItems.length > 1 && (
             <Button
               type="button"
@@ -608,6 +629,53 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
         </div>
         {items.length > 0 && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
+
+      {feedbackFor === ALL_ANSWERS && (
+        <form
+          className="flex flex-col gap-1.5"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (feedback.trim()) {
+              void answer(
+                answeredItems.map((q) => q.id),
+                feedback.trim(),
+              );
+            }
+          }}
+        >
+          <Label htmlFor="answers-feedback-all">Feedback on all answers</Label>
+          <Textarea
+            id="answers-feedback-all"
+            value={feedback}
+            rows={2}
+            readOnly={answering.size > 0}
+            maxLength={FEEDBACK_MAX_CHARS}
+            placeholder="For example: sound more enthusiastic, or mention my React experience where it fits."
+            onChange={(e) => setFeedback(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Claude revises every answered question with this feedback, in one go.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" size="sm" disabled={blocked || !feedback.trim()}>
+              {answering.size > 0 ? "Revising…" : `Revise ${answeredItems.length} answers`}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={answering.size > 0}
+              onClick={() => {
+                setFeedbackFor(null);
+                setFeedback("");
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
 
       {notes.length > 0 && (
         <div role="status" className="flex flex-col gap-1 text-sm text-muted-foreground">
