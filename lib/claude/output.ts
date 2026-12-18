@@ -72,7 +72,19 @@ const GREETING = /^\s*(hi|hello|hey|dear|greetings)\b/i;
 // ("my best.") only with a trailing comma.
 const SIGN_OFF =
   /\b(?:(?:sincerely|best regards|kind regards|warm regards)[,.!]?|(?:thank you|thanks|regards|best|cheers),)\s*$/i;
-const URL_LIKE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|io|dev|net|org|app|me)\b)/i;
+const URL_PREFIX = /https?:\/\/|\bwww\./i;
+// A bare domain like "alex.dev". Case-sensitive on purpose: tech and company names written with
+// capitals ("ASP.NET", "VB.NET", "Booking.com") are not links, and failing them failed every
+// draft for a .NET job (Claude keeps naming the stack, even when told to fix it).
+const BARE_DOMAIN = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|dev|net|org|app|me)\b/g;
+// Lowercase library names that look like domains.
+const NOT_LINKS = new Set(["socket.io", "pusher.io", "dev.to"]);
+
+/** Whether the text holds a web address: a protocol, "www." or a lowercase bare domain. */
+export function containsUrl(text: string): boolean {
+  if (URL_PREFIX.test(text)) return true;
+  return [...text.matchAll(BARE_DOMAIN)].some((m) => !NOT_LINKS.has(m[0]));
+}
 
 /**
  * Checks Claude's output against the format rules (FR-15, FR-17, CL-5).
@@ -91,7 +103,7 @@ export function findOutputProblems(output: ClaudeLetter, outputType: OutputType)
   }
   if (GREETING.test(body)) problems.push("the body must not start with a greeting");
   if (SIGN_OFF.test(body)) problems.push("the body must not end with a sign-off");
-  if (URL_LIKE.test(body)) problems.push("the body must not contain a URL or portfolio line");
+  if (containsUrl(body)) problems.push("the body must not contain a URL or portfolio line");
   if (/you can see my work/i.test(body))
     problems.push("the body must not include the portfolio line");
   if (outputType === "email") {

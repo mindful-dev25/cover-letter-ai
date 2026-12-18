@@ -71,6 +71,20 @@ describe("findOutputProblems", () => {
     expect(findOutputProblems(output(`${three} See alex.example.com.`), "email")).toContainEqual(
       expect.stringMatching(/URL/),
     );
+    for (const link of ["https://alex.example.com", "www.alex.io", "alex.dev/work"]) {
+      expect(findOutputProblems(output(`${three} See ${link}.`), "email")).toContainEqual(
+        expect.stringMatching(/URL/),
+      );
+    }
+  });
+
+  it("doesn't mistake tech or company names for URLs", () => {
+    const stack =
+      "I built ASP.NET Core and VB.NET services with Node.js and Socket.io. I shipped them at Booking.com. I'd love to help John Galt.";
+    expect(findOutputProblems(output(stack), "email")).toEqual([]);
+    expect(
+      findOutputProblems(output(stack.replace("Socket.io", "socket.io")), "email"),
+    ).toEqual([]);
   });
 
   it("needs a short subject for emails only (FR-17)", () => {
