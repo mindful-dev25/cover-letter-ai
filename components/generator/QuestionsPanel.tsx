@@ -10,7 +10,7 @@ import {
   Trash2Icon,
   Undo2Icon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { IconChip } from "@/components/layout/IconChip";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { humanizeAnswers } from "./answerHumanize";
 import { sleep } from "./humanizePoll";
 import { formatNextAvailable, limitReachedUsage } from "./LimitBadge";
+import { splitQuestions } from "./splitQuestions";
 
 type Props = {
   draft: Draft;
@@ -45,6 +46,16 @@ type Props = {
 
 /** `feedbackFor` when the feedback box for all answers is open (FR-58). */
 const ALL_ANSWERS = "all";
+
+const EMPTY_QUESTION = "Write each question, or remove the empty one.";
+const SAVE_FAILED = "Couldn't save the questions.";
+
+/** Enter submits the box's form, so no trip to its button is needed; Shift+Enter adds a line. */
+function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  e.currentTarget.form?.requestSubmit();
+}
 
 const snapshot = (list: readonly DraftQuestion[]) =>
   JSON.stringify(
@@ -84,13 +95,15 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const saved = useRef(snapshot(draft.questions));
+  /** The list as of now, also between a change and the next render. */
   const latest = useRef(items);
+  const newQuestionBox = useRef<HTMLTextAreaElement>(null);
+  const answerRun = useRef(false);
   const humanizeRun = useRef<AbortController | null>(null);
-  /** Saves wait while answers are being humanized, so they can't overwrite the results. */
+  /** Saves wait while answers are written or humanized, so neither overwrites the other. */
   const saveLater = useRef(false);
-  useEffect(() => {
-    latest.current = items;
-  });
+  /** The last save asked for: saves run one after another. */
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => () => humanizeRun.current?.abort(), []);
 
   const usedUp = isUsedUp(usage);
@@ -98,16 +111,28 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const busy = answering.size > 0 || humanizing.size > 0;
   const unanswered = items.filter((q) => q.question.trim() && !q.answer.trim());
   const full = items.length >= QUESTION_LIMITS.maxQuestions;
+  const entered = splitQuestions(newQuestion);
 
-  async function save(list: DraftQuestion[]): Promise<boolean> {
-    if (snapshot(list) === saved.current) return true;
-    if (humanizeRun.current) {
+  function change(update: (list: DraftQuestion[]) => DraftQuestion[]) {
+    latest.current = update(latest.current);
+    setItems(latest.current);
+  }
+
+  /** Saves the list as it is once any earlier save is done. */
+  function save() {
+    lastSave.current = lastSave.current.then(saveNow, saveNow);
+  }
+
+  async function saveNow() {
+    const list = latest.current;
+    if (snapshot(list) === saved.current) return;
+    if (answerRun.current || humanizeRun.current) {
       saveLater.current = true;
-      return true;
+      return;
     }
     if (list.some((q) => !q.question.trim())) {
-      setError("Write each question, or remove the empty one.");
-      return false;
+      setError(EMPTY_QUESTION);
+      return;
     }
     await flush();
     const result = await apiFetch<{ draft: Draft }>(`/api/drafts/${draft.id}/questions`, {
@@ -115,41 +140,64 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
       body: JSON.stringify({ questions: trimmed(list) }),
     });
     if (!result.ok) {
-      setError(`Couldn't save the questions. ${result.message}`);
-      return false;
+      setError(`${SAVE_FAILED} ${result.message}`);
+      return;
     }
-    setError(null);
+    // Only what this save settles: a message about answering stays.
+    setError((now) => (now === EMPTY_QUESTION || now?.startsWith(SAVE_FAILED) ? null : now));
     saved.current = snapshot(result.data.draft.questions);
     onSaved(result.data.draft);
-    return true;
+  }
+
+  /** Does the save that waited for answers to be written or humanized, if any. */
+  function saveWaiting() {
+    if (!saveLater.current) return;
+    saveLater.current = false;
+    save();
   }
 
   function edit(id: string, patch: Partial<Omit<DraftQuestion, "id">>) {
-    setItems((list) => list.map((q) => (q.id === id ? { ...q, ...patch } : q)));
+    change((list) => list.map((q) => (q.id === id ? { ...q, ...patch } : q)));
   }
 
   function remove(id: string) {
-    const next = items.filter((q) => q.id !== id);
-    setItems(next);
-    void save(next);
+    change((list) => list.filter((q) => q.id !== id));
+    save();
   }
 
-  function add() {
-    const question = newQuestion.trim();
-    if (!question || full) return;
-    const next = [
-      ...items,
-      { id: crypto.randomUUID(), question, answer: "", claudeAnswer: "", humanizeDocId: "" },
-    ];
-    setItems(next);
-    setNewQuestion("");
-    void save(next);
+  /**
+   * Adds the questions in the box, one per line, and has Claude answer them in one go if
+   * `andAnswer`. The box keeps the focus, ready for the next one.
+   */
+  function add(andAnswer: boolean) {
+    if (entered.length === 0 || full) return;
+    if (entered.some((question) => question.length > QUESTION_LIMITS.questionChars)) {
+      setError(
+        `Keep each question under ${QUESTION_LIMITS.questionChars.toLocaleString("en-US")} characters.`,
+      );
+      return;
+    }
+    const room = QUESTION_LIMITS.maxQuestions - items.length;
+    const added = entered.slice(0, room).map((question) => ({
+      id: crypto.randomUUID(),
+      question,
+      answer: "",
+      claudeAnswer: "",
+      humanizeDocId: "",
+    }));
+    change((list) => [...list, ...added]);
+    // Anything over the most a draft can hold stays in the box.
+    setNewQuestion(entered.slice(room).join("\n"));
+    newQuestionBox.current?.focus();
+    // Answering saves the list too.
+    if (andAnswer) void answer(added.map((q) => q.id));
+    else save();
   }
 
   /** Takes these questions' answers from a saved draft, keeping anything typed in the others. */
   function takeAnswers(from: Draft, ids: readonly string[]) {
     const byId = new Map(from.questions.map((q) => [q.id, q]));
-    setItems((list) =>
+    change((list) =>
       list.map((q) => {
         const theirs = byId.get(q.id);
         return ids.includes(q.id) && theirs
@@ -186,10 +234,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
     if (outcome.type === "cancelled") return;
     humanizeRun.current = null;
     setHumanizing(new Set());
-    if (saveLater.current) {
-      saveLater.current = false;
-      void save(latest.current);
-    }
+    saveWaiting();
     if (outcome.type === "failed") {
       setError(`Not humanized: ${outcome.message} Claude's answers are shown.`);
       return;
@@ -223,36 +268,43 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
 
   /** Goes back to Claude's answer from a humanized one. */
   function restoreClaudeAnswer(id: string) {
-    const next = items.map((q) =>
-      q.id === id && q.claudeAnswer
-        ? { ...q, answer: q.claudeAnswer, claudeAnswer: "", humanizeDocId: "" }
-        : q,
+    change((list) =>
+      list.map((q) =>
+        q.id === id && q.claudeAnswer
+          ? { ...q, answer: q.claudeAnswer, claudeAnswer: "", humanizeDocId: "" }
+          : q,
+      ),
     );
-    setItems(next);
-    void save(next);
+    save();
   }
 
   /** Has Claude answer the questions, or with `feedbackText`, revise their answers (FR-58). */
   async function answer(ids: string[], feedbackText?: string) {
-    if (ids.length === 0 || busy) return;
-    if (items.some((q) => !q.question.trim())) {
-      setError("Write each question, or remove the empty one.");
+    if (ids.length === 0 || answerRun.current || humanizeRun.current) return;
+    if (latest.current.some((q) => !q.question.trim())) {
+      setError(EMPTY_QUESTION);
       return;
     }
     setError(null);
     setNotes([]);
     setAnswering(new Set(ids));
+    answerRun.current = true;
+    await lastSave.current;
     await flush();
     const result = await postJson<{ draft: Draft; usage: UsageStatus; warning: string | null }>(
       `/api/drafts/${draft.id}/answers`,
       {
-        questions: trimmed(items),
+        questions: trimmed(latest.current),
         answerIds: ids,
         ...(feedbackText ? { feedback: feedbackText } : {}),
       },
     );
+    answerRun.current = false;
     setAnswering(new Set());
     if (!result.ok) {
+      // Nothing was saved with the answers, so save any question added for them.
+      saveLater.current = false;
+      save();
       if (result.error === "daily_limit_reached") {
         const limited = limitReachedUsage(result.body);
         onUsage(limited);
@@ -285,12 +337,11 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
       );
     }
     // Humanize the new answers too when the draft's humanizer is on (FR-57).
-    if (humanizeOn) {
-      const written = result.data.draft.questions
-        .filter((q) => ids.includes(q.id) && q.answer.trim())
-        .map((q) => q.id);
-      void humanize(written);
-    }
+    const written = result.data.draft.questions
+      .filter((q) => ids.includes(q.id) && q.answer.trim())
+      .map((q) => q.id);
+    if (humanizeOn && written.length > 0) void humanize(written);
+    else saveWaiting();
   }
 
   async function copy(text: string, what: string) {
@@ -307,7 +358,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const hint = usedUp
     ? "You've used today's drafts and revisions, so answering is paused until one frees up."
     : usage && !usage.unlimited
-      ? `Claude answers from your resume, the job description and the letter${humanizeOn ? ", then Undetectable AI humanizes the answers" : ""}. Each click on Answer or Revise uses one of today's drafts, however many questions it answers.`
+      ? `Claude answers from your resume, the job description and the letter${humanizeOn ? ", then Undetectable AI humanizes the answers" : ""}. Answering or revising uses one of today's drafts each time, however many questions it covers.`
       : `Claude answers from your resume, the job description and the letter${humanizeOn ? ", then Undetectable AI humanizes the answers" : ""}.`;
 
   return (
@@ -362,7 +413,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                     readOnly={writing || smoothing}
                     maxLength={QUESTION_LIMITS.questionChars}
                     onChange={(e) => edit(q.id, { question: e.target.value })}
-                    onBlur={() => void save(items)}
+                    onBlur={save}
                     className="font-medium"
                   />
                 </div>
@@ -388,7 +439,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                         maxLength={QUESTION_LIMITS.answerChars}
                         placeholder="Not answered yet."
                         onChange={(e) => edit(q.id, { answer: e.target.value })}
-                        onBlur={() => void save(items)}
+                        onBlur={save}
                         aria-describedby={`answer-count-${q.id}`}
                         className="bg-card leading-relaxed"
                       />
@@ -428,7 +479,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                     noValidate
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (feedback.trim()) void answer([q.id], feedback.trim());
+                      if (feedback.trim() && !blocked) void answer([q.id], feedback.trim());
                     }}
                   >
                     <Label htmlFor={`answer-feedback-${q.id}`}>Feedback on answer {n}</Label>
@@ -436,10 +487,12 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                       id={`answer-feedback-${q.id}`}
                       value={feedback}
                       rows={2}
+                      autoFocus
                       readOnly={writing}
                       maxLength={FEEDBACK_MAX_CHARS}
                       placeholder="For example: mention my mentoring work, or make it more enthusiastic."
                       onChange={(e) => setFeedback(e.target.value)}
+                      onKeyDown={submitOnEnter}
                       className="bg-card"
                     />
                     <div className="flex flex-wrap items-center gap-2">
@@ -551,23 +604,40 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          add();
+          add(!blocked);
         }}
       >
         <Label htmlFor="new-question">Add a question</Label>
         <Textarea
+          ref={newQuestionBox}
           id="new-question"
           value={newQuestion}
           rows={2}
-          maxLength={QUESTION_LIMITS.questionChars}
+          maxLength={QUESTION_LIMITS.questionChars * QUESTION_LIMITS.maxQuestions}
           disabled={full}
           placeholder="For example: Why do you want to work with us? (max 150 words)"
+          aria-describedby="new-question-hint"
           onChange={(e) => setNewQuestion(e.target.value)}
+          onKeyDown={submitOnEnter}
         />
+        <p id="new-question-hint" className="text-xs text-muted-foreground">
+          {blocked ? "Press Enter to add it." : "Press Enter to add it and have Claude answer."} To
+          add several at once, paste them one per line.
+        </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" variant="outline" disabled={full || !newQuestion.trim()}>
+          <Button type="submit" size="sm" disabled={blocked || full || entered.length === 0}>
+            <SparklesIcon aria-hidden />
+            {entered.length > 1 ? `Add and answer ${entered.length} questions` : "Add and answer"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={full || entered.length === 0}
+            onClick={() => add(false)}
+          >
             <PlusIcon aria-hidden />
-            Add question
+            {entered.length > 1 ? `Add ${entered.length} questions` : "Add question"}
           </Button>
           {full && (
             <p className="text-xs text-muted-foreground">
@@ -627,7 +697,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
             </Button>
           )}
         </div>
-        {items.length > 0 && <p className="text-xs text-muted-foreground">{hint}</p>}
+        <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
 
       {feedbackFor === ALL_ANSWERS && (
@@ -636,7 +706,7 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (feedback.trim()) {
+            if (feedback.trim() && !blocked) {
               void answer(
                 answeredItems.map((q) => q.id),
                 feedback.trim(),
@@ -649,10 +719,12 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
             id="answers-feedback-all"
             value={feedback}
             rows={2}
+            autoFocus
             readOnly={answering.size > 0}
             maxLength={FEEDBACK_MAX_CHARS}
             placeholder="For example: sound more enthusiastic, or mention my React experience where it fits."
             onChange={(e) => setFeedback(e.target.value)}
+            onKeyDown={submitOnEnter}
           />
           <p className="text-xs text-muted-foreground">
             Claude revises every answered question with this feedback, in one go.

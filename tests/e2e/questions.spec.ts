@@ -179,3 +179,92 @@ test("humanizes answers when the humanizer is on, and revises one with feedback 
   expect(revision).toContain('<current_answer>\nHumanized answer to "Why do you want');
   await expect(badge(page)).toContainText("0 of 3 drafts left today");
 });
+
+const savedQuestions = async (page: Page) => {
+  const list = await page.request.get("/api/drafts");
+  const { drafts } = (await list.json()) as { drafts: Array<{ id: string }> };
+  const draft = await page.request.get(`/api/drafts/${drafts[0]!.id}`);
+  return ((await draft.json()).draft.questions as Array<{ question: string; answer: string }>).map(
+    (q) => [q.question, q.answer.slice(0, 9)],
+  );
+};
+
+test("asks, answers and revises from the keyboard (FR-52, FR-53, FR-58)", async ({ page }) => {
+  await generate(page, JOB);
+  const region = questions(page);
+  const box = region.getByLabel("Add a question");
+
+  // A pasted list is split, and Enter adds and answers all of it as one use.
+  await box.fill("1. Why Acme?\n(max 50 words)\n2. What is your notice period?");
+  await expect(region.getByRole("button", { name: "Add and answer 2 questions" })).toBeEnabled();
+  await box.press("Enter");
+  await expect(region.getByLabel("Question 1", { exact: true })).toHaveValue(
+    "Why Acme? (max 50 words)",
+  );
+  await expect(answerFor(page, 1)).toHaveValue(/^Answering "Why Acme/);
+  await expect(answerFor(page, 2)).toHaveValue(/^Answering "What is your notice period/);
+  await expect(badge(page)).toHaveText("1 of 3 drafts left today");
+  await expect(box).toHaveValue("");
+  await expect(box).toBeFocused();
+
+  // Shift+Enter only starts a new line.
+  await box.press("Shift+Enter");
+  await expect(box).toHaveValue("\n");
+  await expect(region.getByRole("listitem").filter({ hasText: "Question 3" })).toHaveCount(0);
+  await box.fill("");
+
+  // The feedback box is ready to type in, and Enter sends it.
+  await region.getByRole("button", { name: "Give feedback on answer 1" }).click();
+  await expect(region.getByLabel("Feedback on answer 1", { exact: true })).toBeFocused();
+  await page.keyboard.type("Sound warmer.");
+  await page.keyboard.press("Enter");
+  await expect(answerFor(page, 1)).toHaveValue(/^Revised answer to "Why Acme/);
+  await expect(badge(page)).toContainText("0 of 3 drafts left today");
+
+  // With no drafts left, Enter still adds the question, unanswered.
+  await box.fill("Why now?");
+  await box.press("Enter");
+  await expect(answerFor(page, 3)).toHaveValue("");
+  await expect.poll(async () => (await savedQuestions(page)).at(-1)).toEqual(["Why now?", ""]);
+});
+
+test("keeps a question added while Claude is answering another", async ({ page }) => {
+  await generate(page, JOB);
+  const region = questions(page);
+  const box = region.getByLabel("Add a question");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/drafts/*/answers", async (route) => {
+    await held;
+    await route.continue();
+  });
+
+  await box.fill("Why Acme?");
+  await box.press("Enter");
+  await expect(region.getByText("Claude is writing this answer…")).toBeVisible();
+  await box.fill("Why now?");
+  await box.press("Enter");
+  await expect(region.getByLabel("Question 2", { exact: true })).toHaveValue("Why now?");
+  release();
+  await expect(answerFor(page, 1)).toHaveValue(/^Answering "Why Acme/);
+  await expect
+    .poll(() => savedQuestions(page))
+    .toEqual([
+      ["Why Acme?", "Answering"],
+      ["Why now?", ""],
+    ]);
+  await expect(region.getByRole("button", { name: "Answer 1 question" })).toBeEnabled();
+});
+
+test("keeps an asked question when Claude fails to answer it", async ({ page }) => {
+  await generate(page, JOB);
+  const region = questions(page);
+  await page.route("**/api/drafts/*/answers", (route) =>
+    route.fulfill({ status: 502, json: { error: "claude_error", message: "Claude failed." } }),
+  );
+  await region.getByLabel("Add a question").fill("Why Acme?");
+  await region.getByLabel("Add a question").press("Enter");
+  await expect(region.getByText("Claude failed.")).toBeVisible();
+  await expect.poll(() => savedQuestions(page)).toEqual([["Why Acme?", ""]]);
+  await expect(region.getByText("Claude failed.")).toBeVisible();
+});

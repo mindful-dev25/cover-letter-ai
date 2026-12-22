@@ -108,7 +108,7 @@ Many job postings ask questions besides the cover letter, such as "Why do you wa
 
 ![Questions found in the job description, not answered yet](docs/screenshots/questions-found.png)
 
-- **Add a question** for anything the posting didn't list, for example a question from the application form. You can reword or **Remove** any question.
+- **Add a question** for anything the posting didn't list, for example a question from the application form. Type it and press **Enter**: Claude answers it straight away, and the box is ready for the next one (Shift+Enter starts a new line). To ask several at once, paste them one per line; they're answered together, as one use. **Add question** adds without answering. You can reword or **Remove** any question.
 - **Answer N questions** answers every unanswered question at once; **Answer** on a question answers just that one.
 - Answers are short, usually two sentences and never more than 3 sentences or 60 words, and stay within any limit the question states, such as "(max 100 words)".
 - With **Humanize with Undetectable AI** on (the same switch as for the letter), each answer is humanized after Claude writes it, using the same mode. Claude's answer stays in the box until Undetectable AI is done, usually under a minute.
@@ -117,7 +117,7 @@ Many job postings ask questions besides the cover letter, such as "Why do you wa
 
 Claude answers in your voice using only facts from your resume, the job description and the letter. Answers are meant to be sent as they are. Questions about why you want the job, your strengths or your experience always get a real answer. For salary, start date or availability you get a friendly, open answer, such as being open to discussing pay. Only a question that asks for one fact only you know, like your exact notice period or work authorization, gets a placeholder in square brackets, such as `[your notice period]`: replace it before you send. Each answer shows its word count (against the question's limit, if it has one). Edit an answer by hand, **Rewrite** it, **Copy** it, or **Copy all answers** to get every question with its answer. Questions and answers are saved with the draft.
 
-To change an answer without rewriting it from scratch, click **Feedback** under it, say what you want (for example "mention my mentoring work" or "make it more enthusiastic") and click **Revise answer**. Claude rewrites the answer shown, including your own edits, and it's humanized again if the humanizer is on. To change every answer the same way, click **Feedback on all answers** under the questions instead, then **Revise N answers**: Claude revises them all in one go. Like **Answer**, each revision click uses one of a guest's daily drafts, however many answers it revises.
+To change an answer without rewriting it from scratch, click **Feedback** under it, say what you want (for example "mention my mentoring work" or "make it more enthusiastic") and press **Enter** or click **Revise answer**. Claude rewrites the answer shown, including your own edits, and it's humanized again if the humanizer is on. To change every answer the same way, click **Feedback on all answers** under the questions instead, then **Revise N answers**: Claude revises them all in one go. Like **Answer**, each revision click uses one of a guest's daily drafts, however many answers it revises.
 
 ![Feedback on one answer](docs/screenshots/answer-feedback.png)
 

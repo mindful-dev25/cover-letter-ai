@@ -107,7 +107,7 @@ test("a guest can't revise once the daily limit is used up (acceptance 11)", asy
   await reviseWith(page, "Mention my React Native experience");
   await expect(letter(page)).toHaveValue(coverLetter(REVISED_BODY));
   await expect(badge(page)).toContainText("0 of 3 drafts left today");
-  await expect(page.getByText(/You've used today's drafts and revisions/)).toBeVisible();
+  await expect(page.getByText(/so revising is paused until one frees up/)).toBeVisible();
   await page.getByLabel("Feedback").fill("Less formal");
   await expect(page.getByRole("button", { name: "Revise" })).toBeDisabled();
 
