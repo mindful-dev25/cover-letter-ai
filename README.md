@@ -73,7 +73,7 @@ Open **Generator** (the home page).
    - **Undetectable**: the strongest rewrite, a little slower.
 6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude compares it with the original and corrects only the passages that changed the meaning or make no sense.
 
-The body is always short: 3 warm, friendly sentences (60 words at most) that link one or two strong points from your resume to the job. The output type, model and humanizer choices are remembered for next time.
+The body is always short: 3 warm, friendly sentences (60 words at most). It opens with the most striking thing in your resume for this job and ties it to something particular about the company, so it couldn't have come from another applicant. An email's subject does the same: the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, unusual habits), the more memorable the draft. The output type, model and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 

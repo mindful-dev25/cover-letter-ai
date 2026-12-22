@@ -82,9 +82,9 @@ describe("findOutputProblems", () => {
     const stack =
       "I built ASP.NET Core and VB.NET services with Node.js and Socket.io. I shipped them at Booking.com. I'd love to help John Galt.";
     expect(findOutputProblems(output(stack), "email")).toEqual([]);
-    expect(
-      findOutputProblems(output(stack.replace("Socket.io", "socket.io")), "email"),
-    ).toEqual([]);
+    expect(findOutputProblems(output(stack.replace("Socket.io", "socket.io")), "email")).toEqual(
+      [],
+    );
   });
 
   it("needs a short subject for emails only (FR-17)", () => {
@@ -129,6 +129,9 @@ describe("prompts", () => {
     expect(email).toMatch(/Exactly 3 short sentences, about 50 words and never more than 60/);
     expect(email).toMatch(/Warm and friendly/);
     expect(email).toMatch(/Never invent/);
+    expect(email).toMatch(/If another applicant could send the same sentence/);
+    expect(email).toMatch(/never from added detail/);
+    expect(email).toMatch(/subject of at most 60 characters/);
     expect(email).toMatch(/"questions": the questions the application asks/);
     expect(email).toMatch(/Thank you,/);
     expect(buildSystemPrompt("cover_letter")).toMatch(/empty string for "subject"/);

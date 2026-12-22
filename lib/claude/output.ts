@@ -37,6 +37,8 @@ export const ClaudeLetterSchema = z.object({
 export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
 
 export const MAX_SUBJECT_CHARS = 80;
+/** The subject length Claude is asked for: fits an inbox, and leaves headroom before the check. */
+export const TARGET_SUBJECT_CHARS = 60;
 /** The length Claude aims for, and the most it is asked to write (FR-15). */
 export const TARGET_BODY_WORDS = 50;
 export const MAX_BODY_WORDS = 60;
