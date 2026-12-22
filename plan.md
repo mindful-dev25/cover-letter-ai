@@ -172,6 +172,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - `options.ts`: `purpose` from the output type (`Cover Letter` / `Business Material`), the 50-character minimum, and tidying the output into one paragraph like Claude's body.
 - `POST /api/humanize { draftId, versionId }`: sends **only the body** of that version with the draft's saved humanizer settings → `202 { docId }`. A body under 50 characters → `422 too_short` with no Undetectable call (FR-24); a version that is already humanized → 409.
 - `GET /api/humanize/[docId]?draftId=&versionId=`: one `/document` call. When done, saves a `humanized` version (body replaced, subject kept, greeting / portfolio line / sign-off assembled again), makes it the current version and returns the draft; otherwise `{ status: "pending" }`. Asking again for a finished document returns the saved version without another call. The document id must be a plain id (letters, digits, `-`, `_`).
+- Meaning check (FR-59): before saving, the status route calls `checkHumanized` (`lib/claude/checkHumanized.ts`). Claude returns `{ fixes: [{ problem, find, replace }] }`, not a whole new text, and the app applies the fixes itself, so text Claude doesn't name can't change. A `find` that is missing, repeated or overlapping is sent back once. A failed check answers `humanize_check_*` and saves nothing. The draft is read again before saving, as the check takes a few seconds.
 - Versions gain `sourceVersionId` (nullable, default null for older records): a humanized version points at the version it came from. `lib/letter/versions.ts` has `buildHumanizedVersion`, `withNewVersion` and `humanizePair` (the two sides of the switch).
 - Browser: `runHumanize` (pure, unit-tested) submits, polls every 5 s and gives up once 90 s have passed, with one last check at the deadline. `useHumanize` wraps it and cancels on a new Generate or when leaving the page.
 - Generate flow: when the draft's humanizer is on, humanizing starts as soon as the Claude draft is shown. Progress, the skip note and failures (with **Retry humanize**) appear above the letter; the Claude draft stays visible throughout (FR-25). Humanizing and retries never use a daily draft (FR-44).
@@ -292,7 +293,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 |---|---|
 | pdf.js worker setup in Next.js is fiddly | Done first in Phase 2 with fixture PDFs; fallback is the `pdfjs-dist/legacy` build |
 | Claude returns 4+ sentences or adds a greeting | Server-side check + one retry (Phase 3); prompt tested on several job descriptions |
-| Undetectable output changes length or meaning | Only the body is sent; the Claude original stays one click away (FR-26) |
+| Undetectable output changes length or meaning | Only the body is sent; Claude checks the result and corrects lost meaning (FR-59); the Claude original stays one click away (FR-26) |
 | Netlify Blobs writes aren't atomic | Single user; accepted in FR-50; generate button disabled while busy |
 | Free-plan credit cap (NFR-9) | Low traffic; check usage in the Netlify dashboard after the first week |
 | API shapes change (Claude SDK, Undetectable) | Clients isolated in `lib/claude` and `lib/undetectable`; real-API smoke tests in Phases 3–4 |

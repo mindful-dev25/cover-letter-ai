@@ -202,6 +202,11 @@ const server = createServer(async (req, res) => {
         const output = answersOutput(body, texts);
         return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
       }
+      // The check of a humanized body (FR-59): nothing to correct, unless a test queues fixes.
+      if ((body.system ?? "").startsWith("You check text for a job application")) {
+        const output = { fixes: next.output?.fixes ?? [] };
+        return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
+      }
       const output = { ...defaultOutput(body), ...next.output };
       return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
     }

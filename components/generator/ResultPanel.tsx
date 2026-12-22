@@ -327,8 +327,8 @@ function HumanizeNotice({ state, onRetry }: { state: HumanizeState; onRetry: () 
       >
         <Loader2Icon aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin" />
         <span>
-          Humanizing with Undetectable AI… this can take up to a minute. The Claude draft is shown
-          below until it&apos;s done.
+          Humanizing with Undetectable AI… this can take up to a minute. Claude then checks that the
+          meaning is unchanged. The Claude draft is shown below until it&apos;s done.
         </span>
       </p>
     );

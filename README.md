@@ -71,7 +71,7 @@ Open **Generator** (the home page).
    - **Basic**: a light rewrite.
    - **Stealth**: passes most AI detectors.
    - **Undetectable**: the strongest rewrite, a little slower.
-6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait.
+6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude compares it with the original and corrects only the passages that changed the meaning or make no sense.
 
 The body is always short: 3 warm, friendly sentences (60 words at most) that link one or two strong points from your resume to the job. The output type, model and humanizer choices are remembered for next time.
 

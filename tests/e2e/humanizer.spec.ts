@@ -130,6 +130,34 @@ test("keeps the Claude draft when humanizing fails, and Retry humanize works (FR
   expect(submits.map((r) => r.body.purpose)).toEqual(["Cover Letter", "Cover Letter"]);
 });
 
+test("corrects humanized text that lost the meaning of the draft (FR-59)", async ({ page }) => {
+  await queueUndetectable(page, [
+    { type: "ok", output: HUMANIZED.replace("in React and", "in Respond and") },
+  ]);
+  await queueClaude(page, [
+    { type: "ok" }, // the draft
+    {
+      type: "ok",
+      output: {
+        fixes: [{ problem: "Wrong name", find: "in Respond and", replace: "in React and" }],
+      },
+    },
+  ]);
+  await generate(page);
+  await expect(versionButton(page, "Humanized")).toBeVisible(HUMANIZE_WAIT);
+  await expect(letter(page)).toContainText(HUMANIZED);
+});
+
+test("keeps the Claude draft when the humanized text can't be checked (FR-59)", async ({
+  page,
+}) => {
+  await queueClaude(page, [{ type: "ok" }, { type: "max_tokens" }]);
+  await generate(page);
+  await expect(humanizeError(page)).toContainText("couldn't be checked", HUMANIZE_WAIT);
+  await expect(letter(page)).toContainText(BODY);
+  await expect(humanizeError(page).getByRole("button", { name: "Retry humanize" })).toBeVisible();
+});
+
 test("treats “Insufficient credits” with HTTP 400 as out of credits (FR-25)", async ({ page }) => {
   await queueUndetectable(page, [
     { type: "error", status: 400, body: { error: "Insufficient credits" } },

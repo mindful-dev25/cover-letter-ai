@@ -27,6 +27,8 @@ export type CheckedRequest<T> = {
   /** Reads the parsed JSON. */
   schema: z.ZodType<T>;
   maxTokens?: number;
+  /** Time for both attempts together, when less than usual. */
+  totalBudgetMs?: number;
   /** The user message; `problems` lists what was wrong with a first attempt. */
   buildMessage: (problems?: string[]) => string;
   /** What breaks the app's rules; empty when the output is usable. */
@@ -91,7 +93,7 @@ async function requestJson<T>(
  * with the problems listed, when there's time for it. Throws a ClaudeError.
  */
 export async function requestChecked<T>(input: CheckedRequest<T>, now = Date.now): Promise<T> {
-  const deadline = now() + CLAUDE_SETTINGS.totalBudgetMs;
+  const deadline = now() + (input.totalBudgetMs ?? CLAUDE_SETTINGS.totalBudgetMs);
   try {
     let output = await requestJson(input, undefined, deadline - now());
     let problems = input.findProblems(output);
