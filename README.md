@@ -71,7 +71,7 @@ Open **Generator** (the home page).
    - **Basic**: a light rewrite.
    - **Stealth**: passes most AI detectors.
    - **Undetectable**: the strongest rewrite, a little slower.
-6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude compares it with the original and corrects only the passages that changed the meaning or make no sense.
+6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. If a text can't be saved, the Claude draft stays and a note says why.
 
 The body is always short: 3 warm, friendly sentences (60 words at most). It opens with the most striking thing in your resume for this job and ties it to something particular about the company, so it couldn't have come from another applicant. An email's subject does the same: the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, unusual habits), the more memorable the draft. The output type, model and humanizer choices are remembered for next time.
 
@@ -124,7 +124,7 @@ To change an answer without rewriting it from scratch, click **Feedback** under 
 A humanized answer says **Humanized by Undetectable AI**; **Use Claude's answer** switches back, and **Humanize** sends it again. Some answers stay as Claude wrote them, with a note saying why:
 
 - answers under 50 characters, which Undetectable AI doesn't accept;
-- answers where humanizing changed a `[placeholder]`, so you can still see what to fill in.
+- answers that were still wrong after Claude's review, for example with a `[placeholder]` missing or over the length the question allows.
 
 Humanizing answers uses Undetectable AI credits for every answer, just like the letter.
 
@@ -233,7 +233,7 @@ The site runs on Netlify's free plan (NFR-9). If it ever stops responding near t
 Do this after the first deploy and after big changes. It spends a little Claude and Undetectable AI credit.
 
 1. **Real APIs.** Generate one draft with the humanizer on. This confirms the live Claude and Undetectable AI APIs accept the app's requests (the automated tests only use fake APIs).
-2. **Timings (NFR-4).** In the browser's developer tools (**Network** tab), the `generate` request should take about 15 seconds or less, and humanizing (the `humanize` request plus the `humanize/…` checks every 5 seconds) usually under 60 seconds. Try a few drafts, as the first request after a quiet period is slower.
+2. **Timings (NFR-4).** In the browser's developer tools (**Network** tab), the `generate` request should take about 15 seconds or less, and humanizing (the `humanize` request, the `humanize/…` checks every 5 seconds and the `review` at the end) usually under 60 seconds. Try a few drafts, as the first request after a quiet period is slower.
 3. **Acceptance criteria** ([requirements.md §10](requirements.md#10-acceptance-criteria-summary)) on the live site:
    - upload 3 PDFs at once and set each one's name and portfolio URL;
    - an email: subject, "Hi …,", 3 short sentences, the portfolio line, "Thank you," and the name;
@@ -263,4 +263,5 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 | "The Claude API key is not set" / "Humanizing is not set up" | Set `ANTHROPIC_API_KEY` or `UNDETECTABLE_API_KEY` in Netlify, then redeploy. **Settings** shows which keys the site sees.              |
 | "Netlify Blobs is not available" locally                     | Use `netlify dev`, or leave `STORAGE_DRIVER` empty to use files in `.data/`.                                                           |
 | Logged out after changing `APP_PASSWORD`                     | Expected: changing the password ends every session.                                                                                    |
+| "The humanized text couldn't be reviewed"                    | Click **Retry review**. The humanized text is kept, so this uses no Undetectable AI credits.                                           |
 | Humanizing says the account is "out of credits"              | Top up your Undetectable AI account; **Settings** shows the balance. The Claude draft is still there.                                  |

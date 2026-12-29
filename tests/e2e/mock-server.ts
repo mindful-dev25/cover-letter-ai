@@ -72,6 +72,27 @@ function answersOutput(request: { messages?: Array<{ content: string }> }, texts
   };
 }
 
+/**
+ * The review of humanized text (FR-59): every sentence is fine, unless a test queues
+ * `output.replace`, new texts by sentence number.
+ */
+function reviewOutput(
+  request: { messages?: Array<{ content: string }> },
+  replace: Record<string, string> = {},
+) {
+  const prompt = request.messages?.[0]?.content ?? "";
+  const fine = { verdict: "fine", problem: "", replacement: "" };
+  return {
+    sentences: [...prompt.matchAll(/<s n="(\d+)">/g)].map(([, n]) => ({
+      n: Number(n),
+      ...(replace[n!]
+        ? { verdict: "makes_no_sense", problem: "Garbled", replacement: replace[n!] }
+        : fine),
+    })),
+    subject: fine,
+  };
+}
+
 function message(model: string, text: string, stopReason: string) {
   return {
     id: `msg_mock_${requests.length}`,
@@ -202,9 +223,8 @@ const server = createServer(async (req, res) => {
         const output = answersOutput(body, texts);
         return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
       }
-      // The check of a humanized body (FR-59): nothing to correct, unless a test queues fixes.
-      if ((body.system ?? "").startsWith("You check text for a job application")) {
-        const output = { fixes: next.output?.fixes ?? [] };
+      if ((body.system ?? "").startsWith("You review text for a job application")) {
+        const output = reviewOutput(body, next.output?.replace as Record<string, string>);
         return send(res, 200, message(body.model, JSON.stringify(output), "end_turn"));
       }
       const output = { ...defaultOutput(body), ...next.output };

@@ -42,6 +42,12 @@ export function buildHumanizedVersion(
   };
 }
 
+/** Whether Claude wrote this version's subject, so the applicant didn't type it (FR-59). */
+export const claudeWroteSubject = (draft: Draft, version: DraftVersion): boolean =>
+  draft.versions.some(
+    (v) => (v.kind === "generated" || v.kind === "revised") && v.subject === version.subject,
+  );
+
 /** A feedback revision of `source` (FR-29, FR-31). The letter is assembled again around it. */
 export function buildRevisedVersion(
   draft: Draft,

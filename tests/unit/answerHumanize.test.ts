@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as reviewRoute from "@/app/api/drafts/[id]/answers/humanize/review/route";
 import * as statusRoute from "@/app/api/drafts/[id]/answers/humanize/status/route";
 import * as submitRoute from "@/app/api/drafts/[id]/answers/humanize/route";
 import { ANSWERS_TIMEOUT_MESSAGE, humanizeAnswers } from "@/components/generator/answerHumanize";
 import { createDraftRepo } from "@/lib/repos/drafts";
 import type { Draft, DraftQuestion } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
-import { keepsPlaceholders } from "@/lib/undetectable/answers";
+import { lostPlaceholders } from "@/lib/undetectable/answers";
 import { UndetectableError } from "@/lib/undetectable/errors";
 import { actAs, OWNER } from "./helpers/viewer";
 
@@ -23,6 +24,23 @@ const getDocument = vi.fn();
 vi.mock("@/lib/undetectable/client", () => ({
   getUndetectableClient: () => ({ submit, getDocument }),
 }));
+const create = vi.fn();
+vi.mock("@/lib/claude/client", () => ({
+  getClaudeClient: () => ({ beta: { messages: { create } } }),
+}));
+/** Claude's review: every numbered sentence it was sent is fine, except the ones given here. */
+const reviewWith =
+  (replacements: Record<number, string> = {}) =>
+  async ({ messages }: { messages: Array<{ content: string }> }) => {
+    const sentences = [...messages[0]!.content.matchAll(/<s n="(\d+)">/g)].map(([, n]) => {
+      const replacement = replacements[Number(n)] ?? "";
+      const verdict = replacement ? "makes_no_sense" : "fine";
+      return { n: Number(n), verdict, problem: replacement && "Garbled", replacement };
+    });
+    const subject = { verdict: "fine", problem: "", replacement: "" };
+    const text = JSON.stringify({ sentences, subject });
+    return { stop_reason: "end_turn", content: [{ type: "text", text }] };
+  };
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   connection: async () => {},
@@ -55,6 +73,7 @@ beforeEach(async () => {
     id: content === LONG ? "doc-1" : "doc-2",
   }));
   getDocument.mockReset().mockResolvedValue({ output: null });
+  create.mockReset().mockImplementation(reviewWith());
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
   q1 = question(LONG);
@@ -108,13 +127,17 @@ const post = (body: unknown) =>
 const start = (questionIds: string[]) => submitRoute.POST(post({ questionIds }), ctx());
 const status = (jobs: { questionId: string; docId: string }[]) =>
   statusRoute.POST(post({ jobs }), ctx());
+const review = (jobs: { questionId: string; docId: string }[]) =>
+  reviewRoute.POST(post({ jobs }), ctx());
 const stored = async () => (await createDraftRepo().get(draft.id))!;
 
-describe("keepsPlaceholders", () => {
-  it("needs every [placeholder] of Claude's answer, word for word", () => {
-    expect(keepsPlaceholders(WITH_GAP, "After [your notice period], I'm keen to join.")).toBe(true);
-    expect(keepsPlaceholders(WITH_GAP, "After my notice period, I'm keen to join.")).toBe(false);
-    expect(keepsPlaceholders(LONG, "Anything.")).toBe(true);
+describe("lostPlaceholders", () => {
+  it("lists the [placeholders] of Claude's answer that aren't there word for word", () => {
+    expect(lostPlaceholders(WITH_GAP, "After [your notice period], I'm keen.")).toEqual([]);
+    expect(lostPlaceholders(WITH_GAP, "After my notice period, I'm keen.")).toEqual([
+      "[your notice period]",
+    ]);
+    expect(lostPlaceholders(LONG, "Anything.")).toEqual([]);
   });
 });
 
@@ -154,36 +177,20 @@ describe("POST /api/drafts/:id/answers/humanize", () => {
   });
 });
 
-describe("POST /api/drafts/:id/answers/humanize/status", () => {
-  const jobs = () => [
-    { questionId: q1.id, docId: "doc-1" },
-    { questionId: q2.id, docId: "doc-2" },
-  ];
+const jobs = () => [
+  { questionId: q1.id, docId: "doc-1" },
+  { questionId: q2.id, docId: "doc-2" },
+];
 
-  it("saves finished answers, keeping Claude's, and reports the rest as pending", async () => {
+describe("POST /api/drafts/:id/answers/humanize/status", () => {
+  it("says which answers are ready for the review, saving nothing", async () => {
     getDocument.mockImplementation(async (id: string) => ({
-      output: id === "doc-1" ? "  At Brightpath Labs I rebuilt\n the dashboard.  " : null,
+      output: id === "doc-1" ? "At Brightpath Labs I rebuilt the dashboard." : null,
     }));
     const body = await (await status(jobs())).json();
-    expect(body).toMatchObject({ pending: [q2.id], kept: [], failed: [] });
-    expect((await stored()).questions[0]).toEqual({
-      ...q1,
-      answer: "At Brightpath Labs I rebuilt the dashboard.",
-      claudeAnswer: LONG,
-      humanizeDocId: "doc-1",
-    });
-    // Asking again about a saved document changes nothing and doesn't call Undetectable for it.
-    getDocument.mockClear();
-    await status(jobs());
-    expect(getDocument).toHaveBeenCalledTimes(1);
-    expect(getDocument).toHaveBeenCalledWith("doc-2");
-  });
-
-  it("keeps Claude's answer when humanizing lost a [placeholder]", async () => {
-    getDocument.mockResolvedValue({ output: "I can start once my notice period ends." });
-    const body = await (await status([{ questionId: q2.id, docId: "doc-2" }])).json();
-    expect(body).toMatchObject({ pending: [], kept: [q2.id] });
-    expect((await stored()).questions[1]).toEqual(q2);
+    expect(body).toEqual({ ready: [q1.id], pending: [q2.id], failed: [], message: null });
+    expect((await stored()).questions[0]).toEqual(q1);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("reports a failed check, and Undetectable's error when every check failed", async () => {
@@ -192,87 +199,191 @@ describe("POST /api/drafts/:id/answers/humanize/status", () => {
       throw new UndetectableError("timeout");
     });
     const body = await (await status(jobs())).json();
-    expect(body).toMatchObject({ failed: [q2.id], message: expect.stringMatching(/too long/) });
-    expect((await stored()).questions[0]!.humanizeDocId).toBe("doc-1");
+    expect(body).toMatchObject({
+      ready: [q1.id],
+      failed: [q2.id],
+      message: expect.stringMatching(/too long/),
+    });
     const all = await status([{ questionId: q2.id, docId: "doc-2" }]);
     expect(all.status).toBe(504);
   });
 });
 
+describe("POST /api/drafts/:id/answers/humanize/review", () => {
+  const outputs = (one: string, two: string) =>
+    getDocument.mockImplementation(async (id: string) => ({ output: id === "doc-1" ? one : two }));
+  const RAW_1 = "At Brightpath Labs I redid the dashboard in Respond. I like Acme.";
+  const RAW_2 = "I can start after [your notice period].";
+
+  it("saves reviewed answers, keeping Claude's and what was changed (FR-57, FR-59, FR-60)", async () => {
+    outputs(`  ${RAW_1.replace("Labs I", "Labs\n I")}  `, RAW_2);
+    const fixed = "At Brightpath Labs I redid the dashboard in React.";
+    create.mockImplementation(reviewWith({ 1: fixed }));
+    const body = await (await review(jobs())).json();
+    expect(body).toMatchObject({ kept: [], failed: [], message: null });
+    const [one, two] = (await stored()).questions;
+    expect(one).toEqual({
+      ...q1,
+      answer: `${fixed} I like Acme.`,
+      claudeAnswer: LONG,
+      humanizeDocId: "doc-1",
+      review: {
+        rawText: RAW_1,
+        fixes: [
+          {
+            part: "body",
+            reason: "makes_no_sense",
+            problem: "Garbled",
+            before: "At Brightpath Labs I redid the dashboard in Respond.",
+            after: fixed,
+          },
+        ],
+      },
+    });
+    expect(two).toMatchObject({ answer: RAW_2, claudeAnswer: WITH_GAP });
+    // Both went in one request, each with its question.
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]![0].messages[0].content).toContain("<question>\nWhy Acme?");
+
+    // Asking again about saved answers changes nothing.
+    getDocument.mockClear();
+    await review(jobs());
+    expect(getDocument).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Claude's answer when the humanized one is still wrong, and says why", async () => {
+    outputs(RAW_1.replace("Respond", "React"), "I can start once my notice period ends.");
+    const body = await (await review(jobs())).json();
+    expect(body.kept).toEqual([
+      { questionId: q2.id, why: expect.stringMatching(/lost \[your notice period\]/) },
+    ]);
+    const { questions } = await stored();
+    expect(questions[0]!.humanizeDocId).toBe("doc-1");
+    expect(questions[1]).toEqual(q2);
+  });
+
+  it("holds an answer to the limit its question states", async () => {
+    await createDraftRepo().save({
+      ...draft,
+      questions: [{ ...q1, question: "Why Acme? (max 5 words)", answer: LONG }],
+    });
+    outputs(RAW_1, RAW_2);
+    const body = await (await review(jobs().slice(0, 1))).json();
+    expect(body.kept).toEqual([{ questionId: q1.id, why: expect.stringMatching(/at most 5 fit/) }]);
+  });
+
+  it("reports answers whose review failed, and saves nothing for them", async () => {
+    outputs(RAW_1, RAW_2);
+    create.mockResolvedValue({ stop_reason: "refusal", content: [] });
+    const body = await (await review(jobs())).json();
+    expect(body).toMatchObject({ kept: [], failed: [q1.id, q2.id] });
+    expect(body.message).toEqual(expect.any(String));
+    expect((await stored()).questions).toEqual(draft.questions);
+  });
+
+  it("leaves an answer alone that was changed during the review", async () => {
+    outputs(RAW_1, RAW_2);
+    const changed = { ...q1, answer: "My own words." };
+    create.mockImplementation(async (params) => {
+      await createDraftRepo().save({ ...draft, questions: [changed, q2] });
+      return reviewWith()(params);
+    });
+    await review(jobs());
+    const { questions } = await stored();
+    expect(questions[0]).toEqual(changed);
+    expect(questions[1]!.humanizeDocId).toBe("doc-2");
+  });
+});
+
 describe("humanizeAnswers", () => {
   const ok = <T>(data: T) => Promise.resolve({ ok: true as const, data });
+  const no = (message: string) =>
+    Promise.resolve({ ok: false as const, status: 502, error: "x", message, body: {} });
+  const fakeDraft = {} as Draft;
+  const [a, b] = ["a", "b"].map((id) => ({ questionId: id, docId: `doc-${id}` })) as [
+    { questionId: string; docId: string },
+    { questionId: string; docId: string },
+  ];
+  const statusOf = (ready: string[], pending: string[], failed: string[] = []) =>
+    ok({ ready, pending, failed, message: null });
+  const reviewed = (kept: Array<{ questionId: string; why: string }> = [], failed: string[] = []) =>
+    ok({ draft: fakeDraft, kept, failed, message: failed.length > 0 ? "Busy." : null });
   const steps = () => ({
-    sleep: vi.fn(async () => {}),
+    start: () => ok({ jobs: [a, b], tooShort: ["c"], failed: [], message: null }),
+    check: vi.fn(() => statusOf(["a", "b"], [])),
+    review: vi.fn(() => reviewed()),
+    onReview: vi.fn(),
     onProgress: vi.fn(),
+    sleep: vi.fn(async () => {}),
+    now: () => 0,
     signal: new AbortController().signal,
     pollMs: 5,
   });
-  const jobList = [
-    { questionId: "a", docId: "doc-a" },
-    { questionId: "b", docId: "doc-b" },
-  ];
-  const fakeDraft = {} as Draft;
+  const nothing = { type: "done", humanized: [], kept: [], tooShort: [], failed: [], toReview: [] };
 
-  it("checks the unfinished answers until all are done", async () => {
-    const check = vi
-      .fn()
-      .mockReturnValueOnce(
-        ok({ draft: fakeDraft, pending: ["b"], kept: [], failed: [], message: null }),
-      )
-      .mockReturnValueOnce(
-        ok({ draft: fakeDraft, pending: [], kept: ["b"], failed: [], message: null }),
-      );
+  it("reviews answers as they finish until all are done", async () => {
     const s = steps();
-    const outcome = await humanizeAnswers({
-      ...s,
-      start: () => ok({ jobs: jobList, tooShort: ["c"], failed: [], message: null }),
-      check,
-      now: () => 0,
-    });
-    expect(outcome).toEqual({
-      type: "done",
+    s.check.mockReturnValueOnce(statusOf(["a"], ["b"])).mockReturnValueOnce(statusOf(["b"], []));
+    s.review
+      .mockReturnValueOnce(reviewed())
+      .mockReturnValueOnce(reviewed([{ questionId: "b", why: "too long" }]));
+    expect(await humanizeAnswers(s)).toEqual({
+      ...nothing,
       humanized: ["a"],
-      kept: ["b"],
+      kept: [{ questionId: "b", why: "too long" }],
       tooShort: ["c"],
-      failed: [],
       message: null,
     });
-    expect(check.mock.calls[1]![0]).toEqual([jobList[1]]);
+    expect(s.check.mock.calls[1]).toEqual([[b]]);
+    expect(s.review.mock.calls).toEqual([[[a]], [[b]]]);
+    expect(s.onReview).toHaveBeenNthCalledWith(1, ["a"]);
     expect(s.onProgress).toHaveBeenNthCalledWith(1, fakeDraft, ["a"]);
   });
 
-  it("gives up after 90 seconds", async () => {
+  it("gives up after 90 seconds, but still reviews what has finished", async () => {
     let time = 0;
-    const outcome = await humanizeAnswers({
-      ...steps(),
-      start: () => ok({ jobs: jobList, tooShort: [], failed: [], message: null }),
-      check: () => {
-        time += 30_000;
-        return ok({ draft: fakeDraft, pending: ["a", "b"], kept: [], failed: [], message: null });
-      },
-      now: () => time,
+    const s = steps();
+    s.check.mockImplementation(() => {
+      time += 30_000;
+      return time >= 90_000 ? statusOf(["a"], ["b"]) : statusOf([], ["a", "b"]);
     });
-    expect(outcome).toMatchObject({
-      type: "done",
-      failed: ["a", "b"],
+    expect(await humanizeAnswers({ ...s, now: () => time })).toMatchObject({
+      humanized: ["a"],
+      failed: ["b"],
       message: ANSWERS_TIMEOUT_MESSAGE,
     });
   });
 
-  it("fails when nothing could be sent", async () => {
-    const outcome = await humanizeAnswers({
-      ...steps(),
-      start: () =>
-        Promise.resolve({
-          ok: false as const,
-          status: 402,
-          error: "humanize_no_credits",
-          message: "Out of credits.",
-          body: {},
-        }),
-      check: vi.fn(),
-      now: () => 0,
+  it("hands back finished answers whose review failed, to repeat only that", async () => {
+    const s = steps();
+    s.review.mockReturnValueOnce(reviewed([], ["b"]));
+    expect(await humanizeAnswers(s)).toMatchObject({
+      humanized: ["a"],
+      failed: ["b"],
+      toReview: [b],
+      message: "Busy.",
     });
+    const down = steps();
+    down.review.mockReturnValueOnce(no("Down.") as never);
+    expect(await humanizeAnswers(down)).toMatchObject({
+      failed: ["a", "b"],
+      toReview: [a, b],
+      message: "Down.",
+    });
+
+    const again = steps();
+    expect(await humanizeAnswers({ ...again, start: null, toReview: [b] })).toEqual({
+      ...nothing,
+      humanized: ["b"],
+      message: null,
+    });
+    expect(again.check).not.toHaveBeenCalled();
+    expect(again.review).toHaveBeenCalledWith([b]);
+  });
+
+  it("fails when nothing could be sent", async () => {
+    const outcome = await humanizeAnswers({ ...steps(), start: () => no("Out of credits.") });
     expect(outcome).toEqual({ type: "failed", message: "Out of credits." });
   });
 });

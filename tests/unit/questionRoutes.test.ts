@@ -141,6 +141,16 @@ describe("PUT /api/drafts/:id/questions", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("keeps the review of an answer that is still the humanized one (FR-60)", async () => {
+    const review = { rawText: "Raw.", fixes: [] };
+    const humanized = { ...Q1, answer: "Raw.", claudeAnswer: "Claude's.", humanizeDocId: "doc-1" };
+    await createDraftRepo().save({ ...draft, questions: [{ ...humanized, review }] });
+    await saveQuestions({ questions: [{ ...humanized, answer: "Raw, edited." }] });
+    expect((await stored()).questions[0]).toMatchObject({ answer: "Raw, edited.", review });
+    await saveQuestions({ questions: [Q1] });
+    expect((await stored()).questions[0]).toEqual(Q1);
+  });
+
   it("refuses empty questions, too many and duplicates", async () => {
     expect((await saveQuestions({ questions: [{ ...Q1, question: " " }] })).status).toBe(400);
     const many = Array.from({ length: 16 }, () => ({ ...Q1, id: crypto.randomUUID() }));

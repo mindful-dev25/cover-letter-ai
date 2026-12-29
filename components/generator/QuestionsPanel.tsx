@@ -27,7 +27,7 @@ import {
 } from "@/lib/schemas/draft";
 import { countWords, statedLimit } from "@/lib/text/limits";
 import { cn } from "@/lib/utils";
-import { humanizeAnswers } from "./answerHumanize";
+import { humanizeAnswers, type AnswerJob } from "./answerHumanize";
 import { sleep } from "./humanizePoll";
 import { formatNextAvailable, limitReachedUsage } from "./LimitBadge";
 import { splitQuestions } from "./splitQuestions";
@@ -89,6 +89,8 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const [newQuestion, setNewQuestion] = useState("");
   const [answering, setAnswering] = useState<ReadonlySet<string>>(new Set());
   const [humanizing, setHumanizing] = useState<ReadonlySet<string>>(new Set());
+  /** Of those, the ones Undetectable has finished and Claude is reviewing. */
+  const [reviewing, setReviewing] = useState<ReadonlySet<string>>(new Set());
   /** The answer whose feedback box is open (or ALL_ANSWERS), and what's typed in it. */
   const [feedbackFor, setFeedbackFor] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
@@ -100,6 +102,8 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
   const newQuestionBox = useRef<HTMLTextAreaElement>(null);
   const answerRun = useRef(false);
   const humanizeRun = useRef<AbortController | null>(null);
+  /** Humanized answers whose review failed, with the answer that was sent (FR-59). */
+  const notReviewed = useRef(new Map<string, AnswerJob & { answer: string }>());
   /** Saves wait while answers are written or humanized, so neither overwrites the other. */
   const saveLater = useRef(false);
   /** The last save asked for: saves run one after another. */
@@ -214,15 +218,30 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
     onSaved(from);
   }
 
-  /** Humanizes answers with Undetectable AI (FR-57), each check showing what has finished. */
+  /**
+   * Humanizes answers with Undetectable AI (FR-57), showing each once it is reviewed. An answer
+   * whose review failed before only repeats that, unless it was changed since.
+   */
   async function humanize(ids: string[]) {
     if (ids.length === 0 || humanizeRun.current) return;
     const run = new AbortController();
     humanizeRun.current = run;
     setHumanizing(new Set(ids));
+    const answers = new Map(latest.current.map((q) => [q.id, q.answer.trim()]));
+    const toReview = ids.flatMap((id) => {
+      const job = notReviewed.current.get(id);
+      return job && job.answer === answers.get(id)
+        ? [{ questionId: job.questionId, docId: job.docId }]
+        : [];
+    });
+    const toSend = ids.filter((id) => !toReview.some((j) => j.questionId === id));
+    const url = `/api/drafts/${draft.id}/answers/humanize`;
     const outcome = await humanizeAnswers({
-      start: () => postJson(`/api/drafts/${draft.id}/answers/humanize`, { questionIds: ids }),
-      check: (jobs) => postJson(`/api/drafts/${draft.id}/answers/humanize/status`, { jobs }),
+      start: toSend.length > 0 ? () => postJson(url, { questionIds: toSend }) : null,
+      toReview,
+      check: (jobs) => postJson(`${url}/status`, { jobs }),
+      review: (jobs) => postJson(`${url}/review`, { jobs }),
+      onReview: (started) => setReviewing(new Set(started)),
       onProgress: (savedDraft, finished) => {
         takeAnswers(savedDraft, finished);
         setHumanizing((now) => new Set([...now].filter((id) => !finished.includes(id))));
@@ -234,18 +253,24 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
     if (outcome.type === "cancelled") return;
     humanizeRun.current = null;
     setHumanizing(new Set());
+    setReviewing(new Set());
+    ids.forEach((id) => notReviewed.current.delete(id));
     saveWaiting();
     if (outcome.type === "failed") {
       setError(`Not humanized: ${outcome.message} Claude's answers are shown.`);
       return;
     }
-    const list = latest.current;
-    const next: string[] = [];
-    if (outcome.kept.length > 0) {
-      next.push(
-        `Kept Claude's answer to ${numbered(list, outcome.kept)}: humanizing changed a [placeholder] you need to fill in.`,
-      );
+    for (const job of outcome.toReview) {
+      notReviewed.current.set(job.questionId, {
+        ...job,
+        answer: answers.get(job.questionId) ?? "",
+      });
     }
+    const list = latest.current;
+    const next = outcome.kept.map(
+      ({ questionId, why }) =>
+        `Kept Claude's answer to ${numbered(list, [questionId])}. The humanized one was still wrong after the review: ${why}.`,
+    );
     if (outcome.tooShort.length > 0) {
       next.push(
         `The answer to ${numbered(list, outcome.tooShort)} wasn't humanized: Undetectable AI needs at least 50 characters.`,
@@ -449,8 +474,10 @@ export function QuestionsPanel({ draft, disabled, usage, onUsage, onSaved, flush
                           className="flex items-center gap-2 text-xs text-muted-foreground"
                         >
                           <Loader2Icon aria-hidden className="size-3.5 animate-spin" />
-                          Humanizing with Undetectable AI… Claude&apos;s answer is shown until
-                          it&apos;s done.
+                          {reviewing.has(q.id)
+                            ? "Reviewing the humanized answer…"
+                            : "Humanizing with Undetectable AI…"}{" "}
+                          Claude&apos;s answer is shown until it&apos;s done.
                         </p>
                       )}
                       {!smoothing && q.claudeAnswer && (

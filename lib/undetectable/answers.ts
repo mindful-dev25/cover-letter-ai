@@ -5,13 +5,11 @@ import { UndetectableError } from "./errors";
 const PLACEHOLDER = /\[[^\]\n]{1,80}\]/g;
 
 /**
- * Whether a humanized answer still has every placeholder of Claude's answer, word for word. A
- * rewrite that drops or rewords one would hide a gap the applicant must fill in, so Claude's
- * answer is kept instead (FR-57).
+ * The placeholders of Claude's answer that a rewrite dropped or reworded. Losing one would hide
+ * a gap the applicant must fill in, so such a text is never used (FR-57).
  */
-export function keepsPlaceholders(claudeAnswer: string, humanized: string): boolean {
-  return (claudeAnswer.match(PLACEHOLDER) ?? []).every((p) => humanized.includes(p));
-}
+export const lostPlaceholders = (claudeAnswer: string, rewritten: string): string[] =>
+  (claudeAnswer.match(PLACEHOLDER) ?? []).filter((p) => !rewritten.includes(p));
 
 /** The message of the first failure, readable for the applicant. */
 export function firstFailureMessage(errors: unknown[]): string | null {

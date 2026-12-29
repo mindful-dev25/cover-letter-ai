@@ -1,9 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { checkHumanized } from "@/lib/claude/checkHumanized";
 import { generateLetter } from "@/lib/claude/generate";
+import { MAX_BODY_WORDS } from "@/lib/claude/output";
+import { reviewHumanized } from "@/lib/claude/reviewHumanized";
 import { DEFAULT_HUMANIZE, DEFAULT_MODEL, type HumanizeReview } from "@/lib/schemas/draft";
 import { countWords } from "@/lib/text/limits";
+import { splitSentences } from "@/lib/text/sentences";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { buildSubmitRequest, normalizeHumanizedBody } from "@/lib/undetectable/options";
 import { CASES, type QualityCase } from "./cases";
@@ -33,7 +35,8 @@ const HELP = `Usage: npm run quality -- <label> [options]
   --only <ids>    only these cases, comma separated
   --reuse <label> take the Claude drafts and humanized texts of an earlier run, and only
                   check and score them again (no Undetectable AI credits)
-  --no-judge      don't score, only write the texts`;
+  --no-judge      don't score, only write the texts
+  --show          only print the summary of an earlier run again`;
 
 async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
   const start = performance.now();
@@ -69,12 +72,22 @@ async function runCase(
   let reviewError: string | null = null;
   let final: Stage = { subject: letter.subject, body: letter.body };
   try {
-    const [checked, took] = await timed(() =>
-      checkHumanized({ model: DEFAULT_MODEL, original: letter.body, humanized: raw }),
+    const [review, took] = await timed(() =>
+      reviewHumanized({
+        model: DEFAULT_MODEL,
+        resumeText: c.resumeText,
+        jobDescription: c.jobDescription,
+        texts: [{ original: letter.body, humanized: raw, maxWords: MAX_BODY_WORDS }],
+        subject: letter.subject,
+        trustOriginal: false,
+      }),
     );
     seconds.review = took;
-    fixes = checked.fixes;
-    final = { subject: letter.subject, body: checked.text };
+    const body = review.texts[0]!;
+    if (body.ok) {
+      fixes = [...body.fixes, ...review.subject.fixes];
+      final = { subject: review.subject.text, body: body.text };
+    } else reviewError = body.why;
   } catch (error) {
     reviewError = error instanceof Error ? error.message : String(error);
   }
@@ -85,8 +98,11 @@ async function runCase(
     final,
   };
   if (score) {
+    // Texts taken from an earlier run keep their scores.
+    stages.claude.judgement = earlier?.stages.claude.judgement;
+    stages.raw.judgement = earlier?.stages.raw.judgement;
     await Promise.all(
-      Object.values(stages).map(async (stage) => (stage.judgement = await judge(c, stage))),
+      Object.values(stages).map(async (stage) => (stage.judgement ??= await judge(c, stage))),
     );
   }
   return { id: c.id, letter, raw, fixes, reviewError, seconds, stages };
@@ -94,6 +110,24 @@ async function runCase(
 
 const mean = (values: number[]) =>
   values.length ? (values.reduce((a, b) => a + b, 0) / values.length).toFixed(2) : "-";
+
+/** Share of a text's 4-word runs that Claude's draft has too: how much of its wording is back. */
+function copied(text: string, draft: string): number {
+  const runs = (t: string) => {
+    const words = t.toLowerCase().match(/[\w%$'’.]+/g) ?? [];
+    return words.slice(3).map((_, i) => words.slice(i, i + 4).join(" "));
+  };
+  const known = new Set(runs(draft));
+  const own = runs(text);
+  return own.length ? (100 * own.filter((run) => known.has(run)).length) / own.length : 0;
+}
+
+/** Share of Undetectable's sentences that are still there word for word. */
+function untouched(raw: string, final: string): number {
+  const after = new Set(splitSentences(final));
+  const before = splitSentences(raw);
+  return (100 * before.filter((s) => after.has(s)).length) / before.length;
+}
 
 /** Average scores per stage, with the number of serious problems and the length. */
 function summary({ results }: Run): string {
@@ -103,10 +137,15 @@ function summary({ results }: Run): string {
     const serious = judged.flatMap((j) => j.problems.filter((p) => p.serious)).length;
     return `| ${name} | ${SCORES.map((s) => mean(judged.map((j) => j[s]))).join(" | ")} | ${serious} | ${mean(stages.map((s) => countWords(s.body)))} |`;
   });
+  const wording = (name: "raw" | "final") =>
+    mean(results.map((r) => copied(r.stages[name].body, r.stages.claude.body)));
   return [
     `| text | ${SCORES.join(" | ")} | serious problems | words |`,
     `|---|${"---|".repeat(SCORES.length + 2)}`,
     ...rows,
+    "",
+    `Wording shared with Claude's draft: ${wording("raw")}% before the review, ${wording("final")}% after.`,
+    `Sentences left as Undetectable wrote them: ${mean(results.map((r) => untouched(r.raw, r.stages.final.body)))}%.`,
   ].join("\n");
 }
 
@@ -120,7 +159,9 @@ function report(run: Run): string {
         .join("\n");
       return `**${name}**${scores}\n\n${s.subject ? `Subject: ${s.subject}\n\n` : ""}${s.body}\n\n${problems}`;
     });
-    const fixes = r.fixes.map((f) => `  - ${f.problem}: "${f.before}" -> "${f.after}"`).join("\n");
+    const fixes = r.fixes
+      .map((f) => `  - [${f.part}, ${f.reason}] ${f.problem}: "${f.before}" -> "${f.after}"`)
+      .join("\n");
     return `## ${r.id}\n\n${stages.join("\n\n")}\n\nFixes:\n${r.reviewError ?? (fixes || "  none")}\n\nSeconds: ${JSON.stringify(r.seconds)}`;
   });
   return `# ${run.label} (${run.date})\n\n${summary(run)}\n\n${parts.join("\n\n")}\n`;
@@ -135,12 +176,17 @@ export async function main(argv: string[]) {
       only: { type: "string" },
       reuse: { type: "string" },
       "no-judge": { type: "boolean", default: false },
+      show: { type: "boolean", default: false },
     },
   });
   const label = positionals[0];
   if (!label || !/^[\w-]+$/.test(label)) {
     console.log(HELP);
     process.exitCode = 1;
+    return;
+  }
+  if (values.show) {
+    console.log(summary(JSON.parse(readFileSync(`${OUT_DIR}/${label}.json`, "utf8")) as Run));
     return;
   }
   const only = values.only?.split(",");

@@ -84,14 +84,32 @@ const nullableText = z.string().nullable();
 
 export const VERSION_KINDS = ["generated", "humanized", "revised", "edited", "restored"] as const;
 
+/** Why the review rewrites a sentence of a humanized text (FR-59). */
+export const FIX_REASONS = [
+  "makes_no_sense",
+  "wrong_fact",
+  "off_job",
+  "lost_meaning",
+  "ignores_instruction",
+  "too_long",
+] as const;
+
 /**
- * How a humanized text was checked (FR-60): what Undetectable wrote, and each correction with
+ * How a humanized text was reviewed (FR-60): what Undetectable wrote, and each correction with
  * its reason, so a bad result can be traced to the step that caused it.
  */
 export const HumanizeReviewSchema = z.object({
   /** Undetectable's text, tidied to one paragraph, before any correction. */
   rawText: z.string(),
-  fixes: z.array(z.object({ problem: z.string(), before: z.string(), after: z.string() })),
+  fixes: z.array(
+    z.object({
+      part: z.enum(["body", "subject"]),
+      reason: z.enum(FIX_REASONS),
+      problem: z.string(),
+      before: z.string(),
+      after: z.string(),
+    }),
+  ),
 });
 export type HumanizeReview = z.infer<typeof HumanizeReviewSchema>;
 
@@ -135,6 +153,8 @@ export const DraftQuestionSchema = z.object({
   answer: z.string(),
   claudeAnswer: z.string().default(""),
   humanizeDocId: z.string().default(""),
+  /** How the humanized answer was reviewed (FR-60); missing when it isn't humanized. */
+  review: HumanizeReviewSchema.optional(),
 });
 export type DraftQuestion = z.infer<typeof DraftQuestionSchema>;
 
@@ -191,8 +211,12 @@ export const HumanizeRequestSchema = z.strictObject({
 });
 export type HumanizeRequest = z.infer<typeof HumanizeRequestSchema>;
 
-/** `GET /api/humanize/:docId` answers (FR-23). */
-export type HumanizeStatus = { status: "pending" } | { status: "done"; draft: Draft };
+/** `GET /api/humanize/:docId` answers (FR-23): `ready` for the review, or `done` with it. */
+export type HumanizeStatus =
+  { status: "pending" } | { status: "ready" } | { status: "done"; draft: Draft };
+
+/** `POST /api/humanize/:docId/review` answers (FR-59): the draft with its humanized version. */
+export type HumanizeReviewed = { draft: Draft };
 
 export const FEEDBACK_MAX_CHARS = 2_000;
 export const LETTER_MAX_CHARS = 10_000;
@@ -337,8 +361,8 @@ export type HumanizeAnswersStarted = {
   message: string | null;
 };
 
-/** Body of `POST /api/drafts/:id/answers/humanize/status`: the documents still being checked. */
-export const HumanizeAnswersStatusRequestSchema = z.strictObject({
+/** Body of `POST /api/drafts/:id/answers/humanize/status` and `…/review`: answers' documents. */
+export const HumanizeAnswersJobsSchema = z.strictObject({
   jobs: z
     .array(
       z.strictObject({
@@ -351,14 +375,23 @@ export const HumanizeAnswersStatusRequestSchema = z.strictObject({
 });
 
 /**
- * Its answer: the draft with every finished answer saved, the questions still `pending`, the
- * ones where Claude's answer was `kept` because humanizing lost a [placeholder], and the ones
- * whose check `failed`, with the reason.
+ * The status answer: questions `ready` for the review, still `pending`, and the ones whose
+ * document couldn't be checked (`failed`), with the reason.
  */
 export type HumanizeAnswersStatus = {
-  draft: Draft;
+  ready: string[];
   pending: string[];
-  kept: string[];
+  failed: string[];
+  message: string | null;
+};
+
+/**
+ * The review answer: the draft with every reviewed answer saved, the ones where Claude's answer
+ * was `kept` with the reason, and the ones whose review `failed`, with the first reason.
+ */
+export type HumanizeAnswersReviewed = {
+  draft: Draft;
+  kept: Array<{ questionId: string; why: string }>;
   failed: string[];
   message: string | null;
 };

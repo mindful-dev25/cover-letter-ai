@@ -4,6 +4,7 @@ import { getClientIp } from "@/lib/http/clientIp";
 import { jsonError } from "@/lib/http/errors";
 import { withErrors } from "@/lib/http/handler";
 import { isUuid, parseJsonBody, requireViewer } from "@/lib/http/route";
+import { withReviews } from "@/lib/letter/questions";
 import { createAllowance } from "@/lib/limits/dailyLimit";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
@@ -62,10 +63,12 @@ export const POST = withErrors(
     const latest = (await repo.get(draft.id)) ?? draft;
     const saved = await repo.save({
       ...latest,
-      questions: input.questions.map((q) => {
+      questions: withReviews(input.questions, latest.questions).map((q) => {
         const answer = answers.get(q.id);
         // A new answer from Claude replaces any humanized one (FR-57).
-        return answer === undefined ? q : { ...q, answer, claudeAnswer: "", humanizeDocId: "" };
+        return answer === undefined
+          ? q
+          : { ...q, answer, claudeAnswer: "", humanizeDocId: "", review: undefined };
       }),
       updatedAt: new Date().toISOString(),
     });

@@ -102,7 +102,8 @@ export function GeneratorView() {
   function retryHumanize() {
     if (!draft) return;
     const { original } = humanizePair(draft);
-    if (original) void humanize.start(draft.id, original.id);
+    const reviewDocId = humanize.state.status === "failed" ? humanize.state.reviewDocId : null;
+    if (original) void humanize.start(draft.id, original.id, reviewDocId);
   }
 
   /** A revision or restore made a new current version: show it, and humanize it if asked. */

@@ -173,9 +173,12 @@ test("humanizes answers when the humanizer is on, and revises one with feedback 
     timeout: 20_000,
   });
   await expect(region.getByLabel("Feedback on answer 1", { exact: true })).toHaveCount(0);
-  const requests = await claudeRequests(page);
-  const revision = (requests.at(-1)?.body.messages as Array<{ content: string }>)[0]!.content;
-  expect(revision).toContain("<feedback>\nMention my mentoring work.\n</feedback>");
+  const prompts = (await claudeRequests(page)).map(
+    (r) => (r.body.messages as Array<{ content: string }>)[0]!.content,
+  );
+  const revision = prompts.find((p) =>
+    p.includes("<feedback>\nMention my mentoring work.\n</feedback>"),
+  );
   expect(revision).toContain('<current_answer>\nHumanized answer to "Why do you want');
   await expect(badge(page)).toContainText("0 of 3 drafts left today");
 });

@@ -34,7 +34,7 @@ Requirement IDs (FR-x, CL-x, NFR-x) refer to requirements.md.
    This keeps tests independent of Netlify and of a network connection.
 3. **Claude writes only the body and subject.** `lib/letter/templates.ts` assembles the greeting, the line "You can see my work at <url>." and the sign-off. These are pure functions and get thorough unit tests (FR-15 – FR-18).
 4. **External API base URLs come from env** (`CLAUDE_API_BASE_URL`, passed to the SDK explicitly so a stray `ANTHROPIC_BASE_URL` in the environment is ignored, and `UNDETECTABLE_BASE_URL`). End-to-end tests point both at a local mock server, so the real client code is exercised without spending credits.
-5. **The browser drives Undetectable polling** (NFR-3): `POST /api/humanize` submits and returns an `id`, and the browser polls `GET /api/humanize/[id]` every 5 s for up to 90 s. Each call is well inside the 60 s function limit.
+5. **The browser drives Undetectable polling** (NFR-3): `POST /api/humanize` submits and returns an `id`, the browser polls `GET /api/humanize/[id]` every 5 s for up to 90 s, and then asks for the review with `POST /api/humanize/[id]/review` (FR-59). Each call is well inside the 60 s function limit.
 6. **The Claude call is one non-streaming request.** The body is short, effort is `low`, and the 60 s limit leaves plenty of room. Add streaming only if timings show it's needed.
 7. **A draft is one Blobs record** containing its versions, plus an `_index` record for History (requirements §6).
 8. **Autosave doesn't flood the history:** while the newest version is an `edited` version from the current editing session, autosaves update it in place. A new `edited` version starts after any other kind of version.
@@ -61,7 +61,8 @@ cover-letter-ai/
 │     ├─ drafts/[id]/revise/route.ts    # POST feedback revision
 │     ├─ drafts/[id]/versions/route.ts  # POST manual edit / restore
 │     ├─ humanize/route.ts          # POST submit
-│     ├─ humanize/[docId]/route.ts  # GET status (+ saves version when done)
+│     ├─ humanize/[docId]/route.ts  # GET status
+│     ├─ humanize/[docId]/review/route.ts  # POST review, saves the version
 │     ├─ usage/route.ts             # GET remaining drafts for caller IP
 │     └─ undetectable/credits/route.ts  # GET
 ├─ components/
@@ -171,10 +172,11 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - `errors.ts`: 401/403 → key rejected, 402 **or** "Insufficient credits" in any answer (the docs show it as a 400) → out of credits, 429 → rate limited (the app answers 503, so it's never confused with the daily limit), 5xx → unavailable, plus timeout, connection and unreadable answers. Messages never include the key.
 - `options.ts`: `purpose` from the output type (`Cover Letter` / `Business Material`), the 50-character minimum, and tidying the output into one paragraph like Claude's body.
 - `POST /api/humanize { draftId, versionId }`: sends **only the body** of that version with the draft's saved humanizer settings → `202 { docId }`. A body under 50 characters → `422 too_short` with no Undetectable call (FR-24); a version that is already humanized → 409.
-- `GET /api/humanize/[docId]?draftId=&versionId=`: one `/document` call. When done, saves a `humanized` version (body replaced, subject kept, greeting / portfolio line / sign-off assembled again), makes it the current version and returns the draft; otherwise `{ status: "pending" }`. Asking again for a finished document returns the saved version without another call. The document id must be a plain id (letters, digits, `-`, `_`).
-- Meaning check (FR-59): before saving, the status route calls `checkHumanized` (`lib/claude/checkHumanized.ts`). Claude returns `{ fixes: [{ problem, find, replace }] }`, not a whole new text, and the app applies the fixes itself, so text Claude doesn't name can't change. A `find` that is missing, repeated or overlapping is sent back once. A failed check answers `humanize_check_*` and saves nothing. The draft is read again before saving, as the check takes a few seconds.
+- `GET /api/humanize/[docId]?draftId=&versionId=`: one `/document` call → `pending`, or `ready` when Undetectable has finished. The text itself isn't sent along, so an unreviewed text is never shown. `done` with the draft when it was already reviewed and saved, without another call. The document id must be a plain id (letters, digits, `-`, `_`).
+- Review (FR-59): `POST /api/humanize/[docId]/review { draftId, versionId }` fetches the finished text again (free) and calls `reviewHumanized` (`lib/claude/reviewHumanized.ts`). The app numbers the sentences (`lib/text/sentences.ts`); Claude answers one verdict per number, with a new sentence where one is needed, and the app puts the text together, so a sentence called fine can't change. `lib/text/facts.ts` compares numbers and technical names without a model: before the review as hints for Claude, after it as a gate. A result that fails the gate is sent back once; then the route answers `422 review_rejected` with the reason and saves nothing. Any other failure (`review_*`) can be repeated without a new Undetectable call. On success it saves a `humanized` version (body replaced, greeting / portfolio line / sign-off kept) and makes it the current one. The draft is read again before saving, as the review takes a few seconds.
+- Answers (FR-57) work the same way: `…/answers/humanize/status` only reports which are ready, and `…/answers/humanize/review` reviews and saves them.
 - Versions gain `sourceVersionId` (nullable, default null for older records): a humanized version points at the version it came from. `lib/letter/versions.ts` has `buildHumanizedVersion`, `withNewVersion` and `humanizePair` (the two sides of the switch).
-- Browser: `runHumanize` (pure, unit-tested) submits, polls every 5 s and gives up once 90 s have passed, with one last check at the deadline. `useHumanize` wraps it and cancels on a new Generate or when leaving the page.
+- Browser: `runHumanize` (pure, unit-tested) submits, polls every 5 s and gives up once 90 s have passed, with one last check at the deadline. Then it asks for the review; when only that failed, a retry goes straight back to it. `useHumanize` wraps it and cancels on a new Generate or when leaving the page.
 - Generate flow: when the draft's humanizer is on, humanizing starts as soon as the Claude draft is shown. Progress, the skip note and failures (with **Retry humanize**) appear above the letter; the Claude draft stays visible throughout (FR-25). Humanizing and retries never use a daily draft (FR-44).
 - Version switch *Claude original* / *Humanized* (FR-26): a two-button group with `aria-pressed`, shown once both exist. It changes only what's displayed; the humanized version stays the current one.
 - `GET /api/undetectable/credits` for Settings (FR-27); the Settings page itself comes in Phase 7.
@@ -264,7 +266,7 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 ### Writing quality (FR-59, FR-60)
 Goal: subjects and bodies that make sense, are true to the resume and answer the job, also after humanizing. Measured with `npm run quality` ([docs/quality.md](docs/quality.md)); one commit per step.
 1. **Traceability and baseline.** A humanized version keeps Undetectable's raw text and each fix with its reason (`review`). `scripts/quality/` runs the real pipeline over fixed jobs and scores it. Vite, already installed for Vitest, loads the app's TypeScript modules for it.
-2. **Review with full context.** Replaces the check against Claude's draft alone.
+2. **Review with full context.** Replaces the check against Claude's draft alone (see Phase 4, *Review*). It is a request of its own, so it has the whole function time and can be repeated for free.
 3. **Better first drafts.** Clarity first, evidence picked before writing, the job's instructions followed, subject options.
 4. **Settings by measurement.** Humanizer strength and model, Claude effort and model.
 5. **The applicant's voice.** An optional writing sample.
@@ -301,7 +303,7 @@ Goal: subjects and bodies that make sense, are true to the resume and answer the
 |---|---|
 | pdf.js worker setup in Next.js is fiddly | Done first in Phase 2 with fixture PDFs; fallback is the `pdfjs-dist/legacy` build |
 | Claude returns 4+ sentences or adds a greeting | Server-side check + one retry (Phase 3); prompt tested on several job descriptions |
-| Undetectable output changes length or meaning | Only the body is sent; Claude checks the result and corrects lost meaning (FR-59); the Claude original stays one click away (FR-26) |
+| Undetectable output changes length or meaning | Only the body is sent; Claude reviews every sentence against the draft, the resume and the job, and rewrites the ones that went wrong (FR-59); the Claude original stays one click away (FR-26) |
 | Netlify Blobs writes aren't atomic | Single user; accepted in FR-50; generate button disabled while busy |
 | Free-plan credit cap (NFR-9) | Low traffic; check usage in the Netlify dashboard after the first week |
 | API shapes change (Claude SDK, Undetectable) | Clients isolated in `lib/claude` and `lib/undetectable`; real-API smoke tests in Phases 3–4 |

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { QUESTION_LIMITS, type OutputType } from "@/lib/schemas/draft";
 import { countWords } from "@/lib/text/limits";
+import { splitSentences } from "@/lib/text/sentences";
 
 /** JSON schema for `output_config.format` (FR-19, FR-20, CL-4). */
 export const LETTER_OUTPUT_JSON_SCHEMA = {
@@ -58,16 +59,8 @@ export const BODY_LIMITS = {
 
 export { countWords } from "@/lib/text/limits";
 
-// Abbreviations whose dot doesn't end a sentence.
-const ABBREVIATIONS =
-  /\b(?:e\.g|i\.e|etc|vs|approx|Mr|Mrs|Ms|Dr|Prof|Inc|Ltd|Co|Corp|Jr|Sr|St|No|U\.S|U\.K)\./gi;
-
 /** Counts sentences: runs of text ending in . ! or ? (or the end of the text). */
-export function countSentences(text: string): number {
-  const cleaned = text.replace(ABBREVIATIONS, (m) => m.replace(/\./g, "")).trim();
-  if (!cleaned) return 0;
-  return cleaned.split(/(?<=[.!?])["'”’)\]]*\s+/).filter((s) => /\w/.test(s)).length;
-}
+export const countSentences = (text: string): number => splitSentences(text).length;
 
 const GREETING = /^\s*(hi|hello|hey|dear|greetings)\b/i;
 // "Sincerely" etc. with any punctuation; words that can also end a normal sentence

@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as reviewRoute from "@/app/api/humanize/[docId]/review/route";
 import * as statusRoute from "@/app/api/humanize/[docId]/route";
 import * as submitRoute from "@/app/api/humanize/route";
 import * as creditsRoute from "@/app/api/undetectable/credits/route";
 import { createDraftRepo } from "@/lib/repos/drafts";
+import { createResumeRepo } from "@/lib/repos/resumes";
 import type { Draft, DraftVersion } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
 import { actAs, OWNER } from "./helpers/viewer";
@@ -31,10 +33,16 @@ const create = vi.fn();
 vi.mock("@/lib/claude/client", () => ({
   getClaudeClient: () => ({ beta: { messages: { create } } }),
 }));
-const checkReply = (fixes: Array<{ problem: string; find: string; replace: string }>) => ({
-  stop_reason: "end_turn",
-  content: [{ type: "text", text: JSON.stringify({ fixes }) }],
-});
+/** Claude's review: sentences are fine unless they get a new text here (FR-59). */
+const reviewReply = (replacements: Record<number, string> = {}, subject = "") => {
+  const verdict = (replacement?: string) =>
+    replacement === undefined
+      ? { verdict: "fine", problem: "", replacement: "" }
+      : { verdict: "wrong_fact", problem: "React is a library", replacement };
+  const sentences = [1, 2].map((n) => ({ n, ...verdict(replacements[n]) }));
+  const output = { sentences, subject: verdict(subject || undefined) };
+  return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(output) }] };
+};
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
   connection: async () => {},
@@ -63,7 +71,7 @@ beforeEach(async () => {
   submit.mockReset().mockResolvedValue({ id: "doc-1" });
   getDocument.mockReset().mockResolvedValue({ output: null });
   getCredits.mockReset();
-  create.mockReset().mockResolvedValue(checkReply([]));
+  create.mockReset().mockResolvedValue(reviewReply());
   vi.stubEnv("STORAGE_DRIVER", "memory");
   vi.stubEnv("APP_PASSWORD", "");
   draft = await createDraftRepo().save({
@@ -101,6 +109,17 @@ const status = (docId: string, draftId = draft.id, versionId = generated.id) =>
     new Request(`http://localhost/api/humanize/${docId}?draftId=${draftId}&versionId=${versionId}`),
     { params: Promise.resolve({ docId }) },
   );
+
+const review = (docId = "doc-1", draftId = draft.id, versionId = generated.id) =>
+  reviewRoute.POST(
+    new Request(`http://localhost/api/humanize/${docId}/review`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ draftId, versionId }),
+    }),
+    { params: Promise.resolve({ docId }) },
+  );
+const reviewMessage = (): string => create.mock.calls[0]![0].messages[0].content;
 
 describe("POST /api/humanize", () => {
   it("sends only the body with the draft's settings (FR-21, FR-22)", async () => {
@@ -190,95 +209,13 @@ describe("GET /api/humanize/:docId", () => {
     const response = await status("doc-1");
     expect(await response.json()).toEqual({ status: "pending" });
     expect(getDocument).toHaveBeenCalledWith("doc-1");
+  });
+
+  it("answers ready without the text or a version, which only the review saves (FR-59)", async () => {
+    getDocument.mockResolvedValueOnce({ output: "Human one." });
+    expect(await (await status("doc-1")).json()).toEqual({ status: "ready" });
     expect((await createDraftRepo().get(draft.id))?.versions).toHaveLength(1);
     expect(create).not.toHaveBeenCalled();
-  });
-
-  it("has Claude check the text against the original and saves the corrected one (FR-59)", async () => {
-    getDocument.mockResolvedValueOnce({
-      output:
-        "I steered Brightpath's dashboard remake in Respond and TypeScript. Pages load 40% faster.",
-    });
-    create.mockResolvedValueOnce(
-      checkReply([
-        { problem: "React is a library", find: "in Respond and", replace: "in React and" },
-      ]),
-    );
-    const body = await (await status("doc-1")).json();
-    expect(body.draft.versions[1].body).toBe(
-      "I steered Brightpath's dashboard remake in React and TypeScript. Pages load 40% faster.",
-    );
-    // What Undetectable wrote and why it was changed stay with the version (FR-60).
-    const stored = await createDraftRepo().get(draft.id);
-    expect(stored?.versions[1]?.review).toEqual({
-      rawText:
-        "I steered Brightpath's dashboard remake in Respond and TypeScript. Pages load 40% faster.",
-      fixes: [{ problem: "React is a library", before: "in Respond and", after: "in React and" }],
-    });
-    const [params] = create.mock.calls[0]!;
-    expect(params.model).toBe("claude-opus-5-5");
-    expect(params.messages[0].content).toContain(`<original>\n${BODY}\n</original>`);
-  });
-
-  it("checks against the body as edited by hand, not the stored one", async () => {
-    const edited = {
-      ...generated,
-      id: crypto.randomUUID(),
-      kind: "edited" as const,
-      fullText: generated.fullText.replace(BODY, `${BODY} I also mentor.`),
-    };
-    await createDraftRepo().save({ ...draft, versions: [...draft.versions, edited] });
-    getDocument.mockResolvedValueOnce({ output: "Human one." });
-    await status("doc-1", draft.id, edited.id);
-    expect(create.mock.calls[0]![0].messages[0].content).toContain(`${BODY} I also mentor.\n`);
-  });
-
-  it("saves nothing when the check fails, so unchecked text is never shown (FR-59)", async () => {
-    getDocument.mockResolvedValue({ output: "Human one." });
-    create.mockResolvedValueOnce({ stop_reason: "max_tokens", content: [] });
-    const response = await status("doc-1");
-    expect(response.status).toBe(502);
-    expect(await response.json()).toMatchObject({
-      error: "humanize_check_max_tokens",
-      message: expect.stringMatching(/couldn't be checked/),
-    });
-    expect((await createDraftRepo().get(draft.id))?.versions).toHaveLength(1);
-  });
-
-  it("keeps changes saved to the draft while the check was running", async () => {
-    getDocument.mockResolvedValueOnce({ output: "Human one." });
-    create.mockImplementationOnce(async () => {
-      await createDraftRepo().save({ ...draft, company: "Changed meanwhile" });
-      return checkReply([]);
-    });
-    const body = await (await status("doc-1")).json();
-    expect(body.draft.company).toBe("Changed meanwhile");
-    expect(body.draft.versions).toHaveLength(2);
-  });
-
-  it("saves a humanized version as the current one when done (FR-21, FR-26)", async () => {
-    getDocument.mockResolvedValueOnce({ output: "Human one.\n\nHuman two. " });
-    const response = await status("doc-1");
-    const body = await response.json();
-    expect(body.status).toBe("done");
-    const humanized = body.draft.versions[1];
-    expect(humanized).toMatchObject({
-      kind: "humanized",
-      body: "Human one. Human two.",
-      undetectableDocumentId: "doc-1",
-      sourceVersionId: generated.id,
-    });
-    expect(humanized.fullText).toBe(
-      "Dear Hiring Manager,\n\nHuman one. Human two.\n\nYou can see my work at https://alex.example.com.\n\nSincerely,\nAlex Example",
-    );
-    const stored = await createDraftRepo().get(draft.id);
-    expect(stored?.currentVersionId).toBe(humanized.id);
-
-    // Asking again doesn't add a second version or call Undetectable again.
-    getDocument.mockClear();
-    const again = await (await status("doc-1")).json();
-    expect(again.draft.versions).toHaveLength(2);
-    expect(getDocument).not.toHaveBeenCalled();
   });
 
   it("refuses ids that could change the upstream request", async () => {
@@ -293,6 +230,148 @@ describe("GET /api/humanize/:docId", () => {
     const response = await status("doc-1");
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ error: "humanize_rate_limited" });
+  });
+});
+
+describe("POST /api/humanize/:docId/review", () => {
+  const RAW = "I steered Brightpath's dashboard remake in Respond. Pages load 40% faster.";
+
+  it("saves the reviewed text as the current version (FR-21, FR-26, FR-59)", async () => {
+    getDocument.mockResolvedValueOnce({ output: `${RAW.replace(". ", ".\n\n")} ` });
+    const fixed = "I steered Brightpath's dashboard remake in React.";
+    create.mockResolvedValueOnce(reviewReply({ 1: fixed }));
+    const body = await (await review()).json();
+    const humanized = body.draft.versions[1];
+    expect(humanized).toMatchObject({
+      kind: "humanized",
+      body: `${fixed} Pages load 40% faster.`,
+      undetectableDocumentId: "doc-1",
+      sourceVersionId: generated.id,
+    });
+    expect(humanized.fullText).toBe(
+      `Dear Hiring Manager,\n\n${fixed} Pages load 40% faster.\n\nYou can see my work at https://alex.example.com.\n\nSincerely,\nAlex Example`,
+    );
+    const stored = await createDraftRepo().get(draft.id);
+    expect(stored?.currentVersionId).toBe(humanized.id);
+    // What Undetectable wrote and why it was changed stay with the version (FR-60).
+    expect(stored?.versions[1]?.review).toEqual({
+      rawText: RAW,
+      fixes: [
+        {
+          part: "body",
+          reason: "wrong_fact",
+          problem: "React is a library",
+          before: "I steered Brightpath's dashboard remake in Respond.",
+          after: fixed,
+        },
+      ],
+    });
+    expect(create.mock.calls[0]![0].model).toBe("claude-opus-5-5");
+
+    // Asking again doesn't add a second version, or call Undetectable or Claude again.
+    getDocument.mockClear();
+    expect((await (await review()).json()).draft.versions).toHaveLength(2);
+    expect(await (await status("doc-1")).json()).toMatchObject({ status: "done" });
+    expect(getDocument).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares with the resume, the job and the body as edited by hand", async () => {
+    const resume = await createResumeRepo().create({
+      label: "Frontend",
+      fileName: "cv.pdf",
+      applicantName: "Alex Example",
+      portfolioUrl: "https://alex.example.com",
+      extractedText: "Alex Example. Mentored 14 engineers at Brightpath Labs.",
+    });
+    const edited = {
+      ...generated,
+      id: crypto.randomUUID(),
+      kind: "edited" as const,
+      fullText: generated.fullText.replace(BODY, `${BODY} I also mentor.`),
+    };
+    await createDraftRepo().save({
+      ...draft,
+      resumeId: resume.id,
+      versions: [...draft.versions, edited],
+    });
+    getDocument.mockResolvedValueOnce({ output: RAW });
+    await review("doc-1", draft.id, edited.id);
+    expect(reviewMessage()).toContain("Mentored 14 engineers");
+    expect(reviewMessage()).toContain("Acme is hiring.");
+    expect(reviewMessage()).toContain(`<original>\n${BODY} I also mentor.\n</original>`);
+    expect(reviewMessage()).toMatch(/The applicant edited the original/);
+  });
+
+  it("corrects a subject Claude wrote, but leaves one the applicant typed alone", async () => {
+    const email = { ...generated, id: crypto.randomUUID(), subject: "React at Acmee" };
+    const typed = { ...email, id: crypto.randomUUID(), kind: "edited" as const, subject: "Hi!" };
+    await createDraftRepo().save({
+      ...draft,
+      outputType: "email",
+      versions: [email, typed],
+      currentVersionId: email.id,
+    });
+    getDocument.mockResolvedValue({ output: RAW });
+    create.mockResolvedValue(reviewReply({ 1: "I led it." }, "React at Acme"));
+    const first = await (await review("doc-1", draft.id, email.id)).json();
+    expect(first.draft.versions.at(-1)).toMatchObject({
+      subject: "React at Acme",
+      review: {
+        fixes: [{ part: "body" }, { part: "subject", before: "React at Acmee" }],
+      },
+    });
+    create.mockClear();
+    const second = await (await review("doc-2", draft.id, typed.id)).json();
+    expect(second.draft.versions.at(-1).subject).toBe("Hi!");
+    expect(reviewMessage()).not.toContain("<subject>");
+  });
+
+  it("saves nothing when the review fails, and can be repeated without humanizing again", async () => {
+    getDocument.mockResolvedValue({ output: RAW });
+    create.mockResolvedValueOnce({ stop_reason: "max_tokens", content: [] });
+    const response = await review();
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ error: "review_max_tokens" });
+    expect((await createDraftRepo().get(draft.id))?.versions).toHaveLength(1);
+    expect((await review()).status).toBe(200);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Claude draft and says why when the text is still wrong (FR-59)", async () => {
+    getDocument.mockResolvedValue({ output: RAW });
+    create.mockResolvedValue(reviewReply({ 1: "I cut it by 90%." }));
+    const response = await review();
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: "review_rejected",
+      message: expect.stringMatching(/“90”/),
+    });
+    expect((await createDraftRepo().get(draft.id))?.versions).toHaveLength(1);
+  });
+
+  it("keeps changes saved to the draft while the review was running", async () => {
+    getDocument.mockResolvedValueOnce({ output: RAW });
+    create.mockImplementationOnce(async () => {
+      await createDraftRepo().save({ ...draft, company: "Changed meanwhile" });
+      return reviewReply();
+    });
+    const body = await (await review()).json();
+    expect(body.draft.company).toBe("Changed meanwhile");
+    expect(body.draft.versions).toHaveLength(2);
+  });
+
+  it("refuses bad ids, unknown versions, and a document that isn't finished", async () => {
+    expect((await review("../credits")).status).toBe(400);
+    expect((await review("doc-1", "nope")).status).toBe(400);
+    expect((await review("doc-1", crypto.randomUUID())).status).toBe(404);
+    expect(getDocument).not.toHaveBeenCalled();
+    const early = await review();
+    expect(early.status).toBe(409);
+    expect(await early.json()).toMatchObject({ error: "not_ready" });
+    getDocument.mockRejectedValueOnce(new UndetectableError("rate_limited"));
+    expect(await (await review()).json()).toMatchObject({ error: "humanize_rate_limited" });
+    expect(create).not.toHaveBeenCalled();
   });
 });
 

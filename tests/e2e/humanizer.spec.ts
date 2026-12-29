@@ -130,7 +130,7 @@ test("keeps the Claude draft when humanizing fails, and Retry humanize works (FR
   expect(submits.map((r) => r.body.purpose)).toEqual(["Cover Letter", "Cover Letter"]);
 });
 
-test("corrects humanized text that lost the meaning of the draft (FR-59)", async ({ page }) => {
+test("rewrites only the sentences that make no sense (FR-59)", async ({ page }) => {
   await queueUndetectable(page, [
     { type: "ok", output: HUMANIZED.replace("in React and", "in Respond and") },
   ]);
@@ -139,7 +139,7 @@ test("corrects humanized text that lost the meaning of the draft (FR-59)", async
     {
       type: "ok",
       output: {
-        fixes: [{ problem: "Wrong name", find: "in Respond and", replace: "in React and" }],
+        replace: { 1: HUMANIZED.slice(0, HUMANIZED.indexOf(". ") + 1) },
       },
     },
   ]);
@@ -148,12 +148,27 @@ test("corrects humanized text that lost the meaning of the draft (FR-59)", async
   await expect(letter(page)).toContainText(HUMANIZED);
 });
 
-test("keeps the Claude draft when the humanized text can't be checked (FR-59)", async ({
+test("repeats only the review when that failed, without humanizing again (FR-59)", async ({
   page,
 }) => {
   await queueClaude(page, [{ type: "ok" }, { type: "max_tokens" }]);
   await generate(page);
-  await expect(humanizeError(page)).toContainText("couldn't be checked", HUMANIZE_WAIT);
+  await expect(humanizeError(page)).toContainText("couldn't be reviewed", HUMANIZE_WAIT);
+  await expect(letter(page)).toContainText(BODY);
+
+  await humanizeError(page).getByRole("button", { name: "Retry review" }).click();
+  await expect(versionButton(page, "Humanized")).toHaveAttribute("aria-pressed", "true");
+  await expect(letter(page)).toContainText(HUMANIZED);
+  await expect(humanizeError(page)).toHaveCount(0);
+  const submits = (await undetectableRequests(page)).filter((r) => r.path === "/submit");
+  expect(submits).toHaveLength(1);
+});
+
+test("keeps the Claude draft when the humanized text is still wrong (FR-59)", async ({ page }) => {
+  const wrong = { type: "ok", output: { replace: { 1: "I made it 90% faster." } } };
+  await queueClaude(page, [{ type: "ok" }, wrong, wrong]);
+  await generate(page);
+  await expect(humanizeError(page)).toContainText("still wrong after the review", HUMANIZE_WAIT);
   await expect(letter(page)).toContainText(BODY);
   await expect(humanizeError(page).getByRole("button", { name: "Retry humanize" })).toBeVisible();
 });
@@ -173,8 +188,9 @@ test("waits while Undetectable is still working", async ({ page }) => {
   await expect(page.getByText("Humanizing with Undetectable AI…")).toBeVisible();
   await expect(letter(page)).toContainText(BODY);
   await expect(letter(page)).toContainText(HUMANIZED, { timeout: 20_000 }); // two polls
-  const polls = (await undetectableRequests(page)).filter((r) => r.path === "/document");
-  expect(polls).toHaveLength(2);
+  // Two polls, then the review gets the finished text itself (FR-59).
+  const reads = (await undetectableRequests(page)).filter((r) => r.path === "/document");
+  expect(reads).toHaveLength(3);
 });
 
 test("gives up after 90 seconds (FR-23)", async ({ page }) => {

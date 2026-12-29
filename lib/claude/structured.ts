@@ -37,6 +37,11 @@ export type CheckedRequest<T> = {
   buildMessage: (problems?: string[]) => string;
   /** What breaks the app's rules; empty when the output is usable. */
   findProblems: (output: T) => string[];
+  /**
+   * Return a second answer that still has problems instead of failing, for callers that can use
+   * the rest of it. They check it themselves.
+   */
+  returnWithProblems?: boolean;
   /** What Claude writes, for error messages: "draft", "answers". */
   what: string;
 };
@@ -105,7 +110,7 @@ export async function requestChecked<T>(input: CheckedRequest<T>, now = Date.now
       output = await requestJson(input, problems, deadline - now());
       problems = input.findProblems(output);
     }
-    if (problems.length > 0) {
+    if (problems.length > 0 && !input.returnWithProblems) {
       throw new ClaudeError(
         "invalid_output",
         `Claude's ${input.what} didn't follow the format (${problems[0]}). Try again.`,

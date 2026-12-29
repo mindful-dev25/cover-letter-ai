@@ -22,7 +22,7 @@ import { FeedbackBox } from "./FeedbackBox";
 import { formatNextAvailable, limitReachedUsage } from "./LimitBadge";
 import { LetterEditor } from "./LetterEditor";
 import { QuestionsPanel } from "./QuestionsPanel";
-import type { HumanizeState } from "./useHumanize";
+import { isHumanizing, type HumanizeState } from "./useHumanize";
 import { useDraftEditor } from "./useDraftEditor";
 import { VersionHistory } from "./VersionHistory";
 
@@ -66,7 +66,7 @@ export function ResultPanel(props: Props) {
 
   const pair = draft ? humanizePair(draft) : null;
   const shown = draft ? shownVersion(draft, view) : null;
-  const working = busy || revising || restoring || humanize.status === "running";
+  const working = busy || revising || restoring || isHumanizing(humanize);
   const editor = useDraftEditor({
     draft,
     shown,
@@ -234,7 +234,7 @@ export function ResultPanel(props: Props) {
       <div className="-mx-5 border-t px-5 pt-5">
         <FeedbackBox
           busy={revising}
-          disabled={busy || restoring || humanize.status === "running"}
+          disabled={busy || restoring || isHumanizing(humanize)}
           error={reviseError}
           usage={props.usage}
           onRevise={revise}
@@ -317,9 +317,12 @@ function WritingPlaceholder() {
   );
 }
 
-/** Progress, a skip note (FR-24) or a failure with **Retry humanize** (FR-25). */
+/**
+ * Progress, a skip note (FR-24) or a failure with **Retry humanize** (FR-25), or **Retry review**
+ * when the humanized text is there and only its review failed (FR-59).
+ */
 function HumanizeNotice({ state, onRetry }: { state: HumanizeState; onRetry: () => void }) {
-  if (state.status === "running") {
+  if (state.status === "running" || state.status === "reviewing") {
     return (
       <p
         role="status"
@@ -327,8 +330,10 @@ function HumanizeNotice({ state, onRetry }: { state: HumanizeState; onRetry: () 
       >
         <Loader2Icon aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin" />
         <span>
-          Humanizing with Undetectable AI… this can take up to a minute. Claude then checks that the
-          meaning is unchanged. The Claude draft is shown below until it&apos;s done.
+          {state.status === "running"
+            ? "Humanizing with Undetectable AI… this can take up to a minute. Claude then reviews the text."
+            : "Reviewing the humanized text… Claude compares it with your resume and the job description, and corrects only sentences that went wrong."}{" "}
+          The Claude draft is shown below until it&apos;s done.
         </span>
       </p>
     );
@@ -347,9 +352,14 @@ function HumanizeNotice({ state, onRetry }: { state: HumanizeState; onRetry: () 
         role="alert"
         className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm"
       >
-        <span className="flex-1">Humanizing failed. {state.message}</span>
+        <span className="flex-1">
+          {state.reviewDocId
+            ? "The humanized text couldn't be reviewed, so the Claude draft is shown."
+            : "Humanizing failed."}{" "}
+          {state.message}
+        </span>
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-          Retry humanize
+          {state.reviewDocId ? "Retry review" : "Retry humanize"}
         </Button>
       </div>
     );

@@ -1,6 +1,7 @@
 import { jsonError } from "@/lib/http/errors";
 import { withErrors } from "@/lib/http/handler";
 import { isUuid, parseJsonBody, requireViewer } from "@/lib/http/route";
+import { withReviews } from "@/lib/letter/questions";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { SaveQuestionsRequestSchema } from "@/lib/schemas/draft";
 
@@ -23,7 +24,7 @@ export const PUT = withErrors(
 
     const saved = await repo.save({
       ...draft,
-      questions: parsed.data.questions,
+      questions: withReviews(parsed.data.questions, draft.questions),
       updatedAt: new Date().toISOString(),
     });
     return Response.json({ draft: saved });
