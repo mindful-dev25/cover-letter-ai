@@ -3,6 +3,8 @@ import type { ClaudeModel } from "@/lib/schemas/draft";
 import { getClaudeClient } from "./client";
 import { ClaudeError, toClaudeError } from "./errors";
 
+export type Effort = "low" | "medium" | "high";
+
 /** Settings kept in code (CL-3). Low effort keeps each call well inside the function limit. */
 export const CLAUDE_SETTINGS = {
   effort: "low",
@@ -27,6 +29,8 @@ export type CheckedRequest<T> = {
   /** Reads the parsed JSON. */
   schema: z.ZodType<T>;
   maxTokens?: number;
+  /** How much Claude thinks, when other than usual. */
+  effort?: Effort;
   /** Time for both attempts together, when less than usual. */
   totalBudgetMs?: number;
   /** The user message; `problems` lists what was wrong with a first attempt. */
@@ -51,7 +55,7 @@ async function requestJson<T>(
       system: input.system,
       messages: [{ role: "user", content: input.buildMessage(problems) }],
       output_config: {
-        effort: CLAUDE_SETTINGS.effort,
+        effort: input.effort ?? CLAUDE_SETTINGS.effort,
         format: { type: "json_schema", schema: input.jsonSchema },
       },
       ...(FALLBACK_MODELS.has(input.model)

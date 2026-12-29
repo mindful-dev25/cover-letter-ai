@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ClaudeModel } from "@/lib/schemas/draft";
+import type { ClaudeModel, HumanizeReview } from "@/lib/schemas/draft";
 import { requestChecked } from "./structured";
 
 /**
@@ -136,11 +136,14 @@ ${humanized.trim()}
 Check the humanized text against the original.${retry}`;
 }
 
+/** The text to use, and what was corrected in it (FR-60). */
+export type CheckResult = { text: string; fixes: HumanizeReview["fixes"] };
+
 /**
  * The humanized text with the passages that lost the original's meaning corrected; unchanged
  * when there are none. Throws a ClaudeError when it couldn't be checked.
  */
-export async function checkHumanized(input: CheckInput, now = Date.now): Promise<string> {
+export async function checkHumanized(input: CheckInput, now = Date.now): Promise<CheckResult> {
   const { fixes } = await requestChecked(
     {
       model: input.model,
@@ -154,5 +157,8 @@ export async function checkHumanized(input: CheckInput, now = Date.now): Promise
     },
     now,
   );
-  return fixes.length > 0 ? applyFixes(input.humanized, fixes).text : input.humanized;
+  return {
+    text: fixes.length > 0 ? applyFixes(input.humanized, fixes).text : input.humanized,
+    fixes: fixes.map(({ problem, find, replace }) => ({ problem, before: find, after: replace })),
+  };
 }

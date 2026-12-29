@@ -1,4 +1,9 @@
-import { currentVersion, type Draft, type DraftVersion } from "@/lib/schemas/draft";
+import {
+  currentVersion,
+  type Draft,
+  type DraftVersion,
+  type HumanizeReview,
+} from "@/lib/schemas/draft";
 import { extractBody, replaceBody } from "./split";
 import { assembleLetter } from "./templates";
 
@@ -20,6 +25,7 @@ export function buildHumanizedVersion(
   source: DraftVersion,
   body: string,
   documentId: string,
+  review: HumanizeReview,
   now = new Date(),
 ): DraftVersion {
   return {
@@ -31,6 +37,7 @@ export function buildHumanizedVersion(
     feedback: null,
     undetectableDocumentId: documentId,
     sourceVersionId: source.id,
+    review,
     createdAt: now.toISOString(),
   };
 }
@@ -87,6 +94,7 @@ export function buildRestoredVersion(source: DraftVersion, now = new Date()): Dr
     kind: "restored",
     feedback: null,
     undetectableDocumentId: null,
+    review: undefined,
     sourceVersionId: source.id,
     createdAt: now.toISOString(),
   };

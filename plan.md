@@ -261,6 +261,14 @@ Each phase ends with: unit tests passing, its Playwright specs passing, a manual
 - UI: the header shows a *Guest* badge and **Log in** (or **Log out** for the owner, which reloads into the guest space); the login page offers **Continue as a guest**; `LimitBadge` shows "Unlimited drafts" for the owner; Revise is disabled when a guest has used up the day; Settings hides credits and keys from guests.
 - **Tests:** unit tests for the proxy, guest tokens, `getViewer`, the scoped store, `createAllowance`, and the routes as owner and guest (`tests/unit/helpers/viewer.ts`). E2E: guests and the owner see only their own data, logging in removes the limit and logging out returns to the guest space, guest revisions count, guest Settings, and the open-access server treats everyone as a guest.
 
+### Writing quality (FR-59, FR-60)
+Goal: subjects and bodies that make sense, are true to the resume and answer the job, also after humanizing. Measured with `npm run quality` ([docs/quality.md](docs/quality.md)); one commit per step.
+1. **Traceability and baseline.** A humanized version keeps Undetectable's raw text and each fix with its reason (`review`). `scripts/quality/` runs the real pipeline over fixed jobs and scores it. Vite, already installed for Vitest, loads the app's TypeScript modules for it.
+2. **Review with full context.** Replaces the check against Claude's draft alone.
+3. **Better first drafts.** Clarity first, evidence picked before writing, the job's instructions followed, subject options.
+4. **Settings by measurement.** Humanizer strength and model, Claude effort and model.
+5. **The applicant's voice.** An optional writing sample.
+
 ## 6. Testing approach
 
 - **Unit (Vitest):** pure logic and server modules with the memory store and mocked HTTP: templates, file names, prompts, output validation, daily limit, login rate limit, session, storage contract, Undetectable client, body extraction.

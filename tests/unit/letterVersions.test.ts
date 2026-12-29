@@ -45,10 +45,19 @@ const draft: Draft = {
   updatedAt: createdAt,
 };
 
+const review = { rawText: "Human won. Human two.", fixes: [] };
+
 describe("buildHumanizedVersion", () => {
   it("replaces only the body and keeps the subject, greeting, link and sign-off (FR-21)", () => {
     const now = new Date("2026-12-04T10:01:00.000Z");
-    const version = buildHumanizedVersion(draft, generated, "Human one. Human two.", "doc-1", now);
+    const version = buildHumanizedVersion(
+      draft,
+      generated,
+      "Human one. Human two.",
+      "doc-1",
+      review,
+      now,
+    );
     expect(version).toMatchObject({
       kind: "humanized",
       subject: generated.subject,
@@ -56,6 +65,7 @@ describe("buildHumanizedVersion", () => {
       undetectableDocumentId: "doc-1",
       sourceVersionId: generated.id,
       feedback: null,
+      review,
       createdAt: now.toISOString(),
     });
     expect(version.fullText).toBe(
@@ -70,7 +80,13 @@ describe("humanizePair (FR-26)", () => {
   });
 
   it("pairs a humanized current version with its source", () => {
-    const humanized = buildHumanizedVersion(draft, generated, "Human one. Human two.", "doc-1");
+    const humanized = buildHumanizedVersion(
+      draft,
+      generated,
+      "Human one. Human two.",
+      "doc-1",
+      review,
+    );
     const updated = withNewVersion(draft, humanized);
     expect(updated.currentVersionId).toBe(humanized.id);
     expect(updated.updatedAt).toBe(humanized.createdAt);
@@ -159,7 +175,13 @@ describe("canUpdateInPlace (autosave rule, plan.md §2.8)", () => {
 describe("shownVersion", () => {
   it("shows the chosen side of the switch, or whichever exists", () => {
     expect(shownVersion(draft, "humanized")).toBe(generated);
-    const humanized = buildHumanizedVersion(draft, generated, "Human one. Human two.", "doc-1");
+    const humanized = buildHumanizedVersion(
+      draft,
+      generated,
+      "Human one. Human two.",
+      "doc-1",
+      review,
+    );
     const updated = withNewVersion(draft, humanized);
     expect(shownVersion(updated, "humanized")).toBe(humanized);
     expect(shownVersion(updated, "original")).toBe(generated);

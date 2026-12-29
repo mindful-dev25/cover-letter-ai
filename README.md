@@ -194,6 +194,7 @@ Resumes are read in the browser: only the extracted text and the file name are s
 | `npm test`                        | Unit tests (Vitest)                                                                                                                                                |
 | `npm run test:e2e`                | End-to-end tests (Playwright; builds the app and serves it on ports 3100 and 3101, with fake Claude and Undetectable AI APIs on port 3199, so no credits are used) |
 | `npm run check`                   | Lint, typecheck, format check and unit tests                                                                                                                       |
+| `npm run quality -- <label>`      | Score the writing of the real pipeline over a set of jobs; uses Claude and Undetectable AI credits (see [docs/quality.md](docs/quality.md))                        |
 | `npm run docs:screenshots`        | Retake the README screenshots in `docs/screenshots/` (same fake APIs and test build as the end-to-end tests)                                                       |
 
 First-time Playwright setup: `npx playwright install chromium`.

@@ -208,6 +208,13 @@ describe("GET /api/humanize/:docId", () => {
     expect(body.draft.versions[1].body).toBe(
       "I steered Brightpath's dashboard remake in React and TypeScript. Pages load 40% faster.",
     );
+    // What Undetectable wrote and why it was changed stay with the version (FR-60).
+    const stored = await createDraftRepo().get(draft.id);
+    expect(stored?.versions[1]?.review).toEqual({
+      rawText:
+        "I steered Brightpath's dashboard remake in Respond and TypeScript. Pages load 40% faster.",
+      fixes: [{ problem: "React is a library", before: "in Respond and", after: "in React and" }],
+    });
     const [params] = create.mock.calls[0]!;
     expect(params.model).toBe("claude-opus-5-5");
     expect(params.messages[0].content).toContain(`<original>\n${BODY}\n</original>`);

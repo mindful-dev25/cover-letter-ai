@@ -1,4 +1,4 @@
-import { checkHumanized } from "@/lib/claude/checkHumanized";
+import { checkHumanized, type CheckResult } from "@/lib/claude/checkHumanized";
 import { toClaudeError } from "@/lib/claude/errors";
 import { jsonError } from "@/lib/http/errors";
 import { isUuid, requireViewer } from "@/lib/http/route";
@@ -50,9 +50,9 @@ export const GET = withErrors(
     const humanized = output ? normalizeHumanizedBody(output) : "";
     if (!humanized) return Response.json({ status: "pending" } satisfies HumanizeStatus);
 
-    let body: string;
+    let checked: CheckResult;
     try {
-      body = await checkHumanized({
+      checked = await checkHumanized({
         model: claudeModelOf(draft),
         // What was sent to Undetectable: the body in the letter, which may have been edited.
         original: extractBody(source.fullText) || source.body,
@@ -72,7 +72,13 @@ export const GET = withErrors(
     if (!latest) return jsonError(404, "not_found", "This draft or version no longer exists.");
     if (latest.versions.some((v) => v.undetectableDocumentId === docId)) return done(latest);
     const saved = await repo.save(
-      withNewVersion(latest, buildHumanizedVersion(latest, source, body, docId)),
+      withNewVersion(
+        latest,
+        buildHumanizedVersion(latest, source, checked.text, docId, {
+          rawText: humanized,
+          fixes: checked.fixes,
+        }),
+      ),
     );
     return done(saved);
   },

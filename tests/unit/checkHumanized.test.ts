@@ -56,7 +56,7 @@ describe("applyFixes", () => {
 describe("checkHumanized", () => {
   it("returns the humanized text untouched when nothing is wrong", async () => {
     create.mockResolvedValueOnce(reply([]));
-    expect(await checkHumanized(input)).toBe(HUMANIZED);
+    expect(await checkHumanized(input)).toEqual({ text: HUMANIZED, fixes: [] });
     const [params, options] = create.mock.calls[0]!;
     expect(params.messages[0].content).toContain(`<original>\n${ORIGINAL}\n</original>`);
     expect(params.messages[0].content).toContain(`<humanized>\n${HUMANIZED}\n</humanized>`);
@@ -67,7 +67,10 @@ describe("checkHumanized", () => {
     create
       .mockResolvedValueOnce(reply([fix("in Angular", "in React")]))
       .mockResolvedValueOnce(reply([fix("Respond", "React")]));
-    expect(await checkHumanized(input)).toContain("in React, and");
+    const result = await checkHumanized(input);
+    expect(result.text).toContain("in React, and");
+    // Only the fixes that were used are reported, with their reason (FR-60).
+    expect(result.fixes).toEqual([{ problem: "wrong", before: "Respond", after: "React" }]);
     expect(create.mock.calls[1]![0].messages[0].content).toMatch(/fix 1 is not in the humanized/);
   });
 

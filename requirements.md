@@ -129,6 +129,7 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 - **FR-25** If humanization fails (timeout, 401, 402 / "Insufficient credits", 429, 5xx), the Claude draft is still shown, with a clear message and a **Retry humanize** button.
 - **FR-26** The UI shows which version is displayed (*Claude original* or *Humanized*) and lets the user switch between them.
 - **FR-59 Meaning check** When Undetectable has finished, Claude (the draft's model) compares the humanized body with the body that was sent, before it is saved or shown. Passages that changed the meaning, dropped something that matters, or make no sense are corrected with as few words as possible; everything else stays exactly as Undetectable wrote it. Plainer or more casual wording is not a reason to correct. If the check fails, the humanized text isn't used and FR-25 applies. The check doesn't count toward the daily limit.
+- **FR-60 Traceable corrections** — a humanized version keeps the text as Undetectable wrote it and every correction with its reason, so a bad result can be traced to the step that caused it.
 - **FR-27** The Settings page shows the remaining Undetectable credits (`GET /check-user-credits`).
 
 ### 4.6 Feedback revisions
@@ -254,6 +255,7 @@ Version object:
 | fullText | string | assembled letter as shown |
 | feedback | string, nullable | for `revised` |
 | undetectableDocumentId | string, nullable | for `humanized` |
+| review | `{ rawText, fixes: [{ problem, before, after }] }`, optional | for `humanized` (FR-60); missing on records saved before |
 | createdAt | ISO-8601 string | |
 
 **Key `_index` in store `drafts`.** An array of draft summaries `{ id, company, role, outputType, resumeLabel, createdAt, updatedAt }`. It is updated whenever a draft is created, changed or deleted, and the History page and its search use it.

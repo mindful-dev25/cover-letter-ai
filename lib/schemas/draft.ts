@@ -84,6 +84,17 @@ const nullableText = z.string().nullable();
 
 export const VERSION_KINDS = ["generated", "humanized", "revised", "edited", "restored"] as const;
 
+/**
+ * How a humanized text was checked (FR-60): what Undetectable wrote, and each correction with
+ * its reason, so a bad result can be traced to the step that caused it.
+ */
+export const HumanizeReviewSchema = z.object({
+  /** Undetectable's text, tidied to one paragraph, before any correction. */
+  rawText: z.string(),
+  fixes: z.array(z.object({ problem: z.string(), before: z.string(), after: z.string() })),
+});
+export type HumanizeReview = z.infer<typeof HumanizeReviewSchema>;
+
 /** One saved state of a draft (requirements §6). `body` is the 2–3 sentences only. */
 export const DraftVersionSchema = z.object({
   id: z.uuid(),
@@ -98,6 +109,8 @@ export const DraftVersionSchema = z.object({
    * Null for `generated` and for records saved before Phase 4.
    */
   sourceVersionId: z.uuid().nullable().default(null),
+  /** For `humanized`; missing on other kinds and on records saved before FR-60. */
+  review: HumanizeReviewSchema.optional(),
   createdAt: isoDate,
 });
 export type DraftVersion = z.infer<typeof DraftVersionSchema>;
