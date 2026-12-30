@@ -137,7 +137,8 @@ export function GeneratorView() {
 
   function update(patch: Partial<GeneratorSettings>) {
     setSettings((current) => {
-      const next = { ...current, ...patch };
+      // The writing sample is only edited in Settings, maybe in another tab since this one opened.
+      const next = { ...current, voiceSample: loadSettings().voiceSample, ...patch };
       saveSettings(next);
       return next;
     });
@@ -153,6 +154,7 @@ export function GeneratorView() {
       outputType: settings.outputType,
       model: settings.model,
       humanize: settings.humanize,
+      voiceSample: loadSettings().voiceSample || undefined,
     });
     if (!parsed.success) return setErrors(toFieldErrors(parsed.error));
     setErrors({});
@@ -290,6 +292,11 @@ export function GeneratorView() {
             />
             <ModelField value={settings.model} onChange={(model) => update({ model })} />
             <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
+            {settings.voiceSample.trim() && (
+              <p className="text-xs text-muted-foreground">
+                Claude writes in the style of your writing sample from Settings.
+              </p>
+            )}
 
             {/* 6. Generate */}
             <div className="-mx-5 mt-1 flex flex-col gap-3 border-t px-5 pt-5">

@@ -5,16 +5,19 @@ import {
   CoinsIcon,
   GaugeIcon,
   KeyRoundIcon,
+  PenLineIcon,
   RefreshCw,
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { IconChip } from "@/components/layout/IconChip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import type { SettingsStatus } from "@/app/api/settings/route";
 import { LimitBadge } from "@/components/generator/LimitBadge";
 import { useViewer } from "@/components/layout/useViewer";
@@ -26,17 +29,23 @@ import {
   type GeneratorSettings,
 } from "@/components/generator/settings";
 import { apiFetch, type ApiResult } from "@/lib/http/client";
-import type { HumanizeSettings, UsageStatus } from "@/lib/schemas/draft";
+import {
+  MAX_VOICE_SAMPLE_CHARS,
+  type HumanizeSettings,
+  type UsageStatus,
+} from "@/lib/schemas/draft";
 import type { UndetectableCredits } from "@/lib/undetectable/client";
 
 const number = (n: number) => n.toLocaleString("en-US");
 
 /**
- * Settings (FR-42, FR-43): drafts left today and the defaults for everyone; credits and which
- * keys are set only for the owner (or for everyone when no APP_PASSWORD is set).
+ * Settings (FR-42, FR-43, FR-63): drafts left today, the defaults and a writing sample for
+ * everyone; credits and which keys are set only for the owner (or for everyone when no
+ * APP_PASSWORD is set).
  */
 export function SettingsView() {
   const viewer = useViewer();
+  const voiceId = useId();
   const isGuest = viewer?.role === "guest";
   const showServer = viewer !== null && (!isGuest || !viewer.authEnabled);
   const [settings, setSettings] = useState<GeneratorSettings>(DEFAULT_SETTINGS);
@@ -190,26 +199,58 @@ export function SettingsView() {
         )}
       </div>
 
-      <Card className="animate-rise min-w-0 [--rise-delay:160ms]">
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2} className="flex items-center gap-2.5">
-            <IconChip icon={SlidersHorizontalIcon} tone="indigo" />
-            Defaults
-          </CardTitle>
-          <CardDescription>
-            Saved in this browser as you change them. The Generator starts with these and remembers
-            what you pick there.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          <OutputTypeField
-            value={settings.outputType}
-            onChange={(outputType) => update({ outputType })}
-          />
-          <ModelField value={settings.model} onChange={(model) => update({ model })} />
-          <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
-        </CardContent>
-      </Card>
+      <div className="flex min-w-0 flex-col gap-6">
+        <Card className="animate-rise min-w-0 [--rise-delay:160ms]">
+          <CardHeader>
+            <CardTitle role="heading" aria-level={2} className="flex items-center gap-2.5">
+              <IconChip icon={SlidersHorizontalIcon} tone="indigo" />
+              Defaults
+            </CardTitle>
+            <CardDescription>
+              Saved in this browser as you change them. The Generator starts with these and
+              remembers what you pick there.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            <OutputTypeField
+              value={settings.outputType}
+              onChange={(outputType) => update({ outputType })}
+            />
+            <ModelField value={settings.model} onChange={(model) => update({ model })} />
+            <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
+          </CardContent>
+        </Card>
+
+        <Card className="animate-rise min-w-0 [--rise-delay:200ms]">
+          <CardHeader>
+            <CardTitle role="heading" aria-level={2} className="flex items-center gap-2.5">
+              <IconChip icon={PenLineIcon} tone="violet" />
+              Your writing voice
+            </CardTitle>
+            <CardDescription>
+              Optional. Paste a few sentences you wrote yourself, such as an email, and Claude
+              writes new drafts in that style. It takes only the style, never facts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-1.5">
+            <Label htmlFor={voiceId}>Writing sample</Label>
+            <Textarea
+              id={voiceId}
+              rows={6}
+              maxLength={MAX_VOICE_SAMPLE_CHARS}
+              className="max-h-80 min-h-36"
+              value={settings.voiceSample}
+              onChange={(e) => update({ voiceSample: e.target.value })}
+              aria-describedby={`${voiceId}-hint`}
+            />
+            <p id={`${voiceId}-hint`} className="text-xs text-muted-foreground">
+              {number(settings.voiceSample.length)} / {number(MAX_VOICE_SAMPLE_CHARS)} characters.
+              Saved in this browser, sent to Claude, and kept with each draft so revisions match.
+              Humanizing rewrites the text, so less of your style is left then.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

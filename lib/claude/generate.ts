@@ -17,6 +17,8 @@ export type GenerateInput = {
   outputType: OutputType;
   resumeText: string;
   jobDescription: string;
+  /** Something the applicant wrote, to match their style (FR-63). */
+  voiceSample?: string;
 };
 
 export type GeneratedLetter = ReturnType<typeof normalizeOutput>;

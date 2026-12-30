@@ -3,6 +3,7 @@ import type { ClaudeModel } from "@/lib/schemas/draft";
 import { countWords, statedLimit } from "@/lib/text/limits";
 import { countSentences } from "./output";
 import { requestChecked } from "./structured";
+import { voiceBlock } from "./voice";
 
 /**
  * Answers to the application's own questions (FR-53): "Why do you want to work here?",
@@ -135,10 +136,19 @@ export type AnswerInput = {
   questions: readonly QuestionToAnswer[];
   /** The applicant's feedback on the current answers (FR-58). */
   feedback?: string;
+  /** The sample the draft was written with (FR-63). */
+  voiceSample?: string;
 };
 
 export function buildAnswersMessage(
-  { resumeText, jobDescription, coverLetter, questions, feedback }: Omit<AnswerInput, "model">,
+  {
+    resumeText,
+    jobDescription,
+    coverLetter,
+    questions,
+    feedback,
+    voiceSample,
+  }: Omit<AnswerInput, "model">,
   problems?: string[],
 ) {
   const resume = resumeText?.trim()
@@ -173,7 +183,7 @@ ${coverLetter.trim()}
 ${list}
 </questions>
 
-${ask}${retry}`;
+${voiceBlock(voiceSample)}${ask}${retry}`;
 }
 
 /** One request for a few questions. Returns answers by question id. */

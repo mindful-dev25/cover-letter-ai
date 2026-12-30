@@ -4,6 +4,7 @@ import {
   DEFAULT_HUMANIZE,
   DEFAULT_MODEL,
   HumanizeSettingsSchema,
+  MAX_VOICE_SAMPLE_CHARS,
   OUTPUT_TYPES,
   type ClaudeModel,
   type HumanizeSettings,
@@ -16,6 +17,8 @@ export type GeneratorSettings = {
   model: ClaudeModel;
   humanize: HumanizeSettings;
   resumeId: string | null;
+  /** Something the applicant wrote, for Claude to match their style (FR-63); "" for none. */
+  voiceSample: string;
 };
 
 export const DEFAULT_SETTINGS: GeneratorSettings = {
@@ -23,6 +26,7 @@ export const DEFAULT_SETTINGS: GeneratorSettings = {
   model: DEFAULT_MODEL,
   humanize: DEFAULT_HUMANIZE,
   resumeId: null,
+  voiceSample: "",
 };
 
 const STORAGE_KEY = "cover-letter-ai:generator";
@@ -40,6 +44,7 @@ const StoredSchema = z.object({
     model: h.model,
   })).catch(DEFAULT_SETTINGS.humanize),
   resumeId: z.string().nullable().catch(null),
+  voiceSample: z.string().max(MAX_VOICE_SAMPLE_CHARS).catch(""),
 });
 
 export function loadSettings(): GeneratorSettings {

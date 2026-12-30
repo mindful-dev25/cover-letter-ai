@@ -142,6 +142,7 @@ Humanizing answers uses Undetectable AI credits for every answer, just like the 
 - **Undetectable AI credits**: the humanizer balance, with **Refresh** (logged in only).
 - **API keys**: whether each key is set on the server. Keys are never shown or entered here; set them as environment variables (see [Environment variables](#environment-variables)).
 - **Defaults**: the output type, Claude model and humanizer mode the Generator starts with. They are saved in this browser.
+- **Your writing voice** (optional): paste a few sentences you wrote yourself, such as an email, and Claude writes new drafts, their revisions and the answers to application questions in that style. It takes only the style, never facts. The sample is saved in this browser, sent to Claude, and kept with each draft you write with it. Humanizing rewrites the text, so less of your style is left when it's on.
 
 ### 10. Use it on a phone
 
@@ -249,7 +250,7 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 
 ## Security and privacy
 
-- **What leaves the server:** resume text and job descriptions go only to Anthropic, and the letter body and application answers only to Undetectable AI. PDFs never leave the browser. There are no analytics or trackers.
+- **What leaves the server:** resume text, job descriptions and your writing sample go only to Anthropic, and the letter body and application answers only to Undetectable AI. PDFs never leave the browser. There are no analytics or trackers.
 - **Secrets** live only in Netlify's environment variables. The Settings page shows whether each key is set, never its value.
 - **Logs** record what failed and where, never request contents: no resume text, job descriptions, letters or keys (`lib/log.ts`).
 - **Headers** (`lib/securityHeaders.ts`, applied in `next.config.ts`): a Content Security Policy that only allows this site, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and a strict `Referrer-Policy`.

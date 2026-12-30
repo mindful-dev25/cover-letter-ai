@@ -117,6 +117,30 @@ describe("POST /api/generate", () => {
     expect((await stored.json()).draft).toEqual(draft);
   });
 
+  it("writes in the style of a writing sample and keeps it with the draft (FR-63)", async () => {
+    const response = await generate("1.1.1.2", { voiceSample: " Hey team, quick one from me. " });
+    const { draft } = await response.json();
+    expect(draft.voiceSample).toBe("Hey team, quick one from me.");
+    expect(create.mock.calls[0]![0].messages[0].content).toContain(
+      "<writing_sample>\nHey team, quick one from me.\n</writing_sample>",
+    );
+
+    const without = await (await generate("1.1.1.2", { voiceSample: " " })).json();
+    expect(without.draft).not.toHaveProperty("voiceSample");
+    expect(create.mock.calls.at(-1)![0].messages[0].content).not.toContain("writing_sample");
+
+    create.mockClear();
+    expect((await generate("1.1.1.2", { voiceSample: "a".repeat(3001) })).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("asks again when a draft uses a number only the writing sample has (FR-61, FR-63)", async () => {
+    // The usual reply says 40%, which neither the resume nor the job description mentions.
+    await generate("1.1.1.3", { voiceSample: "We cut load time by 40% last year." });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1]![0].messages[0].content).toMatch(/rejected because .*40/);
+  });
+
   it("refuses the 4th draft per IP without calling Claude (FR-47, acceptance 11)", async () => {
     for (let i = 0; i < 3; i++) expect((await generate("2.2.2.2")).status).toBe(201);
     create.mockClear();

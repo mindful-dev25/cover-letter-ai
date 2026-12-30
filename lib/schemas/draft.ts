@@ -34,7 +34,7 @@ export const HUMANIZER_MODELS = ["v2", "v11", "v11sr"] as const;
  * pairs them by strength. Readability and strength stay at the defaults below.
  */
 export const HUMANIZER_MODES = [
-  { model: "v2", label: "Basic", hint: "Light rewrite, closest to the draft" },
+  { model: "v2", label: "Basic", hint: "Closest to the draft" },
   { model: "v11", label: "Stealth", hint: "Bypasses most detectors" },
   { model: "v11sr", label: "Undetectable", hint: "Strongest, a little slower" },
 ] as const satisfies ReadonlyArray<{
@@ -63,6 +63,9 @@ export const DEFAULT_HUMANIZE: HumanizeSettings = {
 
 export const JOB_DESCRIPTION_LIMITS = { min: 100, max: 20_000 } as const;
 
+/** The applicant's writing sample (FR-63): long enough for a style, short enough to stay cheap. */
+export const MAX_VOICE_SAMPLE_CHARS = 3_000;
+
 /** Body of `POST /api/generate` (FR-13). */
 export const GenerateRequestSchema = z.strictObject({
   resumeId: z.uuid("Pick a resume."),
@@ -80,6 +83,14 @@ export const GenerateRequestSchema = z.strictObject({
   outputType: z.enum(OUTPUT_TYPES),
   model: z.enum(modelIds),
   humanize: HumanizeSettingsSchema,
+  voiceSample: z
+    .string()
+    .trim()
+    .max(
+      MAX_VOICE_SAMPLE_CHARS,
+      `Your writing sample is too long (over ${MAX_VOICE_SAMPLE_CHARS.toLocaleString("en-US")} characters).`,
+    )
+    .optional(),
 });
 export type GenerateRequest = z.infer<typeof GenerateRequestSchema>;
 
@@ -181,6 +192,8 @@ export const DraftSchema = z.object({
   versions: z.array(DraftVersionSchema).min(1),
   /** Words the job description says the application must start with (FR-61). */
   openingWords: nullableText.optional(),
+  /** The writing sample it was written with, so revisions and answers match it (FR-63). */
+  voiceSample: z.string().optional(),
   /** Application questions and answers; drafts saved before them have none. */
   questions: z.array(DraftQuestionSchema).default([]),
   createdAt: isoDate,

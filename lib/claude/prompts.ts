@@ -1,5 +1,6 @@
 import type { OutputType } from "@/lib/schemas/draft";
 import { BODY_SENTENCES, MAX_BODY_WORDS, TARGET_BODY_WORDS, TARGET_SUBJECT_CHARS } from "./output";
+import { voiceBlock } from "./voice";
 
 const FORMAT: Record<OutputType, string> = {
   cover_letter: `The app wraps your body in a short cover letter:
@@ -76,6 +77,8 @@ Sometimes you also get the current letter and the applicant's feedback on it. Th
 export type GenerateMessageInput = {
   resumeText: string;
   jobDescription: string;
+  /** Something the applicant wrote, to match their style (FR-63). */
+  voiceSample?: string;
   /** Problems with a previous attempt, sent on the single retry. */
   problems?: string[];
 };
@@ -84,6 +87,7 @@ export type GenerateMessageInput = {
 export function buildGenerateMessage({
   resumeText,
   jobDescription,
+  voiceSample,
   problems,
 }: GenerateMessageInput) {
   const retry = problems?.length
@@ -97,7 +101,7 @@ ${resumeText.trim()}
 ${jobDescription.trim()}
 </job_description>
 
-Write the body for this applicant and this job.${retry}`;
+${voiceBlock(voiceSample)}Write the body for this applicant and this job.${retry}`;
 }
 
 export type ReviseMessageInput = {
@@ -106,6 +110,8 @@ export type ReviseMessageInput = {
   currentSubject: string | null;
   currentText: string;
   feedback: string;
+  /** The sample the draft was written with (FR-63). */
+  voiceSample?: string;
   problems?: string[];
 };
 
@@ -119,6 +125,7 @@ export function buildReviseMessage({
   currentSubject,
   currentText,
   feedback,
+  voiceSample,
   problems,
 }: ReviseMessageInput) {
   const resume = resumeText?.trim()
@@ -138,7 +145,7 @@ ${jobDescription.trim()}
 ${subject}${currentText.trim()}
 </current_letter>
 
-The applicant's feedback on the current letter:
+${voiceBlock(voiceSample)}The applicant's feedback on the current letter:
 <feedback>
 ${feedback.trim()}
 </feedback>

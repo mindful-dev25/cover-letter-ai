@@ -133,6 +133,15 @@ describe("POST /api/drafts/:id/revise", () => {
     expect(userMessage()).toContain("Built a React Native app");
   });
 
+  it("keeps the style of the draft's writing sample (FR-63)", async () => {
+    await revise({ versionId: generated.id, feedback: "shorter" });
+    expect(userMessage()).not.toContain("writing_sample");
+    await createDraftRepo().save({ ...(await stored()), voiceSample: "Hey team, quick one." });
+    await revise({ versionId: generated.id, feedback: "shorter" });
+    expect(userMessage()).toContain("<writing_sample>\nHey team, quick one.\n</writing_sample>");
+    expect((await stored()).voiceSample).toBe("Hey team, quick one.");
+  });
+
   it("revises the hand-edited text it is given", async () => {
     const edited = await saveVersion({
       kind: "edited",

@@ -49,6 +49,7 @@ export const POST = withErrors(
         currentAnswer: answer,
       })),
       feedback: input.feedback || undefined,
+      voiceSample: draft.voiceSample,
     });
     const failure = error instanceof ClaudeError ? error : null;
     if (answers.size === 0) {

@@ -183,6 +183,14 @@ describe("POST /api/drafts/:id/answers", () => {
     expect(params.messages[0].content).toContain(FULL);
   });
 
+  it("answers in the style of the draft's writing sample (FR-63)", async () => {
+    await createDraftRepo().save({ ...draft, voiceSample: "Hey team, quick one." });
+    await answer({ questions: [Q1], answerIds: [Q1.id] });
+    expect(create.mock.calls[0]![0].messages[0].content).toContain(
+      "<writing_sample>\nHey team, quick one.\n</writing_sample>",
+    );
+  });
+
   it("answers only the ids asked for and keeps the other answers as sent", async () => {
     const response = await answer({
       questions: [{ ...Q1, answer: "Typed by hand." }, Q2],

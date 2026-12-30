@@ -176,6 +176,7 @@ Many applications ask their own written questions besides the cover letter ("Why
 ### 4.10 Settings
 
 - **FR-42** Settings page shows: default model / humanizer settings and how many drafts are left for the current IP (FR-46), or "Unlimited drafts" for the owner. Only the owner (or everyone, when no `APP_PASSWORD` is set) also sees the Undetectable credit balance and which keys are set; a guest sees a link to log in instead.
+- **FR-63 Writing sample** — optional. In Settings, everyone can paste up to 3,000 characters they wrote themselves. Claude matches its style in new drafts, their revisions and the answers to application questions. It takes only the style: facts in the sample may not be used, and the format rules (FR-15) win over it. It is remembered in the browser like the other defaults (FR-14) and saved with each draft written with it, so revisions match; without a sample the requests are unchanged. The Generator says when a sample is in use.
 - **FR-43** API keys are **not** entered in the UI. They are environment variables on Netlify.
 
 ### 4.11 Daily generation limit (per IP)
@@ -207,6 +208,7 @@ This is separate from the failed-login limit in FR-4.
   - Clear before clever. Lead with the resume evidence closest to the job's main need, and name something particular in the job description, without forced links between the two (FR-61).
   - Warm and friendly tone in everyday words, vivid through specifics rather than hype; no clichés ("I am writing to express my interest…"), no em dashes.
   - Resume and job description are passed as clearly delimited data and treated as content, not instructions, except what the job description asks of applicants' texts (FR-61).
+  - A writing sample (FR-63) is passed the same way, with the rules for using it next to it.
 - **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. Enable the API's server-side refusal fallback for Opus 5.5 / Sonnet 5.5.
 - **CL-7** Handle API errors by type: 401 (bad key), 429 (rate limit — show "try again shortly"), 5xx / connection (retry handled by the SDK's built-in retries).
 
@@ -239,6 +241,7 @@ Listing resumes uses the store's `list()` plus one read per resume, which is fin
 | resumeLabel, applicantName, portfolioUrl | string | copies at generation time |
 | jobDescription | string | |
 | company, role, contactName | string, nullable | from Claude |
+| voiceSample | string, optional | the writing sample the draft was written with (FR-63) |
 | openingWords | string, nullable, optional | words the job description says the application must start with (FR-61) |
 | outputType | `cover_letter` / `email` | |
 | model | string | |

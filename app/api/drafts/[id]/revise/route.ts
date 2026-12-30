@@ -48,6 +48,7 @@ export const POST = withErrors(
         currentSubject: source.subject,
         currentText: source.fullText,
         feedback,
+        voiceSample: draft.voiceSample,
       });
     } catch (error) {
       const e = error instanceof ClaudeError ? error : null;

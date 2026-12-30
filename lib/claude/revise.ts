@@ -12,6 +12,8 @@ export type ReviseInput = {
   currentSubject: string | null;
   currentText: string;
   feedback: string;
+  /** The sample the draft was written with (FR-63). */
+  voiceSample?: string;
 };
 
 /**

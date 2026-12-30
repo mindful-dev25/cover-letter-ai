@@ -38,6 +38,7 @@ export const POST = withErrors(async (request: Request) => {
       outputType: input.outputType,
       resumeText: resume.extractedText,
       jobDescription: input.jobDescription,
+      voiceSample: input.voiceSample,
     });
   } catch (error) {
     const e = error instanceof ClaudeError ? error : null;
@@ -57,6 +58,7 @@ export const POST = withErrors(async (request: Request) => {
     role: letter.role,
     contactName: letter.contactName,
     openingWords: letter.openingWords,
+    ...(input.voiceSample ? { voiceSample: input.voiceSample } : {}),
     outputType: input.outputType,
     model: input.model,
     humanize: input.humanize,
