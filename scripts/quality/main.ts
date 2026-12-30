@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { generateLetter } from "@/lib/claude/generate";
 import type { Effort } from "@/lib/claude/structured";
-import { MAX_BODY_WORDS } from "@/lib/claude/output";
+import { humanizedMaxWords } from "@/lib/claude/output";
 import { reviewHumanized } from "@/lib/claude/reviewHumanized";
 import {
   DEFAULT_HUMANIZE,
@@ -49,7 +49,7 @@ type Run = {
   /** Missing in runs from before it could be chosen: the app's defaults. */
   humanizer?: Pick<HumanizeSettings, "strength" | "model">;
   /** Claude's settings for the drafts and reviews of this run. */
-  claude?: { model: string; effort: string };
+  claude?: { model: string; effort: string; maxWords?: number };
   results: CaseResult[];
 };
 
@@ -63,6 +63,7 @@ const HELP = `Usage: npm run quality -- <label> [options]
   --humanizer <m> Undetectable's model: v2, v11 or v11sr
   --model <id>    the Claude model that writes and reviews, such as claude-opus-5-6
   --effort <e>    how much it thinks: low, medium or high
+  --max-words <n> the most words a humanized text may have, instead of the app's limit
   --no-review     stop after Undetectable AI (needs no Claude with --drafts and --no-judge)
   --drafts-only   only Claude's drafts, without humanizing (no Undetectable AI credits)
   --times <n>     do every case n times, for scores that depend less on chance
@@ -94,6 +95,7 @@ async function runCase(
     humanizer,
     model,
     effort,
+    maxWords,
   }: {
     score: boolean;
     draftsOnly: boolean;
@@ -101,6 +103,7 @@ async function runCase(
     humanizer: HumanizeSettings;
     model: ClaudeModel;
     effort: Effort;
+    maxWords?: number;
   },
 ): Promise<CaseResult> {
   const seconds = { generate: 0, humanize: 0, review: 0 };
@@ -154,7 +157,7 @@ async function runCase(
           {
             original: letter.body,
             humanized: raw,
-            maxWords: MAX_BODY_WORDS,
+            maxWords: humanizedMaxWords(letter.body, maxWords),
             openingWords: letter.openingWords,
           },
         ],
@@ -357,6 +360,7 @@ export async function main(argv: string[]) {
       humanizer: { type: "string", default: DEFAULT_HUMANIZE.model },
       model: { type: "string", default: DEFAULT_MODEL },
       effort: { type: "string", default: "low" },
+      "max-words": { type: "string" },
       "no-review": { type: "boolean", default: false },
       "drafts-only": { type: "boolean", default: false },
       times: { type: "string", default: "1" },
@@ -399,6 +403,7 @@ export async function main(argv: string[]) {
     // Not only the models the app offers: this is how a new one is tried.
     model: values.model as ClaudeModel,
     effort: values.effort as Effort,
+    maxWords: values["max-words"] ? Number(values["max-words"]) : undefined,
   };
   countUsage();
   const versus = async (run: Run) => {
@@ -436,7 +441,7 @@ export async function main(argv: string[]) {
     label,
     date: new Date().toISOString().slice(0, 10),
     humanizer: { strength, model },
-    claude: { model: options.model, effort: options.effort },
+    claude: { model: options.model, effort: options.effort, maxWords: options.maxWords },
     results: [],
   };
   const queue = [...cases];

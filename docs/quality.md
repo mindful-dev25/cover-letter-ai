@@ -8,7 +8,7 @@ It calls the real APIs with the keys in `.env`, so it costs a little: about 60 U
 - **Scores:** Claude reads each text as a hiring manager and gives 1 to 5 for clarity (makes sense on first reading), accuracy (true to the resume and job), fit (speaks to this job and follows its instructions) and natural (reads like a person wrote it). It also lists problems; serious ones could cost the interview.
 - **Wording:** how much of Claude's wording is in the text before and after the review, and how many of Undetectable's sentences it left alone. A review that puts Claude's own sentences back would score well, but undo the humanizing.
 - **Side by side:** `--versus <label>` shows Claude the texts of two runs in pairs, without saying which is which and in both orders, and counts how often the new one is better. Use it for changes the scores are too coarse to show. Compare a setting with a second run of itself too: 16 drafts can win or lose by 4 to 8 through luck alone.
-- **Claude's settings:** `--model` and `--effort` choose what writes and reviews. `--judge` chooses who compares for `--versus`. Time and cost per draft and review are in the summary.
+- **Claude's settings:** `--model` and `--effort` choose what writes and reviews. `--judge` chooses who compares for `--versus`. `--max-words` tries another length limit for the humanized text. Time and cost per draft and review are in the summary.
 - **Drafts only:** `--drafts-only --times 2` writes every draft twice and doesn't humanize, for changes to the first prompt.
 - **Humanizer settings:** `--drafts <label>` takes only the Claude drafts of an earlier run and humanizes them again, with `--strength` and `--humanizer` to choose the setting. Adding `--no-review --no-judge` needs no Claude at all: it writes Undetectable's texts and counts the numbers and technical names it lost or made up.
 - **AI detector:** `--detect` runs Undetectable's own detector on every text, for about 6 credits each. It is meant for 200 words or more and a body has about 60, so look at how many texts it flags, not at one score.
@@ -124,7 +124,7 @@ Then the whole app as it is now, with new drafts, against step 2. All eight jobs
 - Side by side, the new final text was preferred 6 times and the old one 2 times. It fits the job better and reads more naturally; clarity is no better. With eight jobs this is a good sign, not proof: in step 6 the same setting differed from itself by 4 to 8.
 - Humanizing still costs a little quality: the final text is close to Claude's draft, not better.
 - **The final text is mostly taken for AI again** (on the six made-up jobs 4 of 6, as in step 2). Undetectable's text passes, the reviewed one doesn't.
-- 10 of the 17 corrected sentences were rewritten only because the text was over 60 words: Undetectable makes a text about 18% longer, and Claude's draft already uses the whole limit. Allowing humanized texts a few words more, or cutting in the draft instead, would leave more of its sentences alone. Not tried yet.
+- 10 of the 17 corrected sentences were rewritten only because the text was over 60 words: Undetectable makes a text about 18% longer, and Claude's draft already uses the whole limit. Allowing humanized texts a few words more, or cutting in the draft instead, would leave more of its sentences alone. Step 7 tried the first: it did not help.
 - Times: 6 s for the draft, 7 s for humanizing and 6 s for the review on average.
 
 The same drafts scored twice differed by up to 0.33, so read smaller differences as equal.
@@ -157,8 +157,23 @@ Reviews: the eight humanized texts of step 5's full run, reviewed again. "Easier
 
 The wording, time and cost of the Opus 5.5 rows are averages of four runs; everything else is one run.
 
-- One review with the current setting couldn't be used: the text still had 71 words after two attempts, so the applicant would have got Claude's draft. Four runs of each Opus 5.5 setting showed the difference: with low effort 9 of 32 reviews needed a second attempt and 1 couldn't be used; with medium effort none of 32.
-- The text itself is no better with medium effort. Three of those runs compared directly, 24 pairs: medium preferred 5 times, low 3 times, equal 16 times.
-- So medium buys reliability for about 6 seconds more on every review. Low stays, because a failed review is rare and safe. If reviews fail often in real use, medium effort for the review is the change to make.
+- The text is no better with medium effort. Three runs of each Opus 5.5 setting compared directly, 24 pairs: medium preferred 5 times, low 3 times, equal 16 times. It takes about 6 seconds more on every review, so low stays.
+- **Corrected in step 7:** this step first said that low effort needed a second attempt for 9 of 32 reviews and failed once, and medium never. That came from the test script, which held every text to 60 words. The app lets a text be as long as the draft that was sent, and five of these eight drafts are over 60 words. With the app's rule, low effort needed a second attempt for 1 of 28 reviews and none failed.
 - No setting gets the final text past the detector, not even the ones that put back the least of Claude's wording.
 - Opus 5.6 would also need the account to keep data for 30 days.
+
+### 7. Up to 70 words after humanizing, 2026-12-30
+
+**Result: dropped.** Humanized letters keep the limit of 60 words, or the length of the draft when that is longer.
+
+The 14 humanized texts of step 5, reviewed twice with each limit. The detector ran on the first round.
+
+| Limit | Words, average | Sentences corrected for length | Taken for AI | Detector, average | Second attempts | Seconds |
+| ----- | -------------- | ------------------------------ | ------------ | ----------------- | --------------- | ------- |
+| 60    | 63             | 18                             | 8 of 14      | 51                | 1 of 28         | 5.5     |
+| 70    | 66             | 6                              | 7 of 14      | 52                | 0 of 28         | 4.8     |
+
+- Two thirds of the corrections for length disappear, but the detector's answer doesn't change. Only one text changed sides, with 51 against 26.
+- Side by side the longer text was preferred 2 times and the shorter one 7 times; 19 were equal. It is also less easy to follow (3 to 9), because more of Undetectable's filler stays.
+- So corrections for length were not the reason that final texts are taken for AI, as step 5 suspected.
+- What does go with it, in all 77 different final texts scored so far: mostly the job. Of the eight jobs, four were always taken for AI, one never and one once. Also the opening: where the review kept Undetectable's first sentence, 3 of 11 texts were taken for AI, and where it rewrote it 47 of 66. That is a lead, not proof, because for those four jobs it always rewrote it.

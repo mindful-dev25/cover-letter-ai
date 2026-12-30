@@ -1,5 +1,5 @@
 import { toClaudeError } from "@/lib/claude/errors";
-import { MAX_BODY_WORDS } from "@/lib/claude/output";
+import { humanizedMaxWords } from "@/lib/claude/output";
 import { reviewHumanized, type Review } from "@/lib/claude/reviewHumanized";
 import { CLAUDE_SETTINGS } from "@/lib/claude/structured";
 import { jsonError } from "@/lib/http/errors";
@@ -16,7 +16,6 @@ import {
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
 import { claudeModelOf, HumanizeRequestSchema, type HumanizeReviewed } from "@/lib/schemas/draft";
-import { countWords } from "@/lib/text/limits";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { normalizeHumanizedBody } from "@/lib/undetectable/options";
 import { isDocumentId, undetectableErrorResponse } from "@/lib/undetectable/route";
@@ -75,12 +74,11 @@ export const POST = withErrors(
         model: claudeModelOf(draft),
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,
-        // A body the applicant made longer by hand may stay that long.
         texts: [
           {
             original,
             humanized,
-            maxWords: Math.max(MAX_BODY_WORDS, countWords(original)),
+            maxWords: humanizedMaxWords(original),
             openingWords: draft.openingWords,
           },
         ],

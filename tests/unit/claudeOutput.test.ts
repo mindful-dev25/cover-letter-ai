@@ -4,6 +4,7 @@ import {
   countWords,
   findOutputFlaws,
   findOutputProblems,
+  humanizedMaxWords,
   BODY_LIMITS,
   MAX_BODY_WORDS,
   normalizeOutput,
@@ -211,5 +212,13 @@ describe("prompts", () => {
     const without = buildGenerateMessage(input);
     expect(without).not.toMatch(/sample/);
     expect(buildGenerateMessage({ ...input, voiceSample: "  " })).toBe(without);
+  });
+});
+
+describe("humanizedMaxWords", () => {
+  it("lets a humanized body be as long as the one that was sent, when that is over the limit", () => {
+    expect(humanizedMaxWords("Short.")).toBe(MAX_BODY_WORDS);
+    expect(humanizedMaxWords("word ".repeat(MAX_BODY_WORDS + 9))).toBe(MAX_BODY_WORDS + 9);
+    expect(humanizedMaxWords("Short.", 70)).toBe(70);
   });
 });

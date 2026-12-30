@@ -88,6 +88,12 @@ export const MAX_SUBJECT_OPTIONS = 3;
 /** The length Claude aims for, and the most it is asked to write (FR-15). */
 export const TARGET_BODY_WORDS = 50;
 export const MAX_BODY_WORDS = 60;
+/**
+ * The most words a letter's humanized body may have. One the applicant or Claude made longer may
+ * stay that long.
+ */
+export const humanizedMaxWords = (sent: string, most = MAX_BODY_WORDS): number =>
+  Math.max(most, countWords(sent));
 /** The sentences Claude is asked to write (FR-15). */
 export const BODY_SENTENCES = 3;
 /**
