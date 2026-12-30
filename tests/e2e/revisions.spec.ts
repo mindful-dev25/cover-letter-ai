@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  PORTFOLIO_LINE,
   addResume,
   BODY,
   claudeRequests,
@@ -14,9 +15,8 @@ import {
 
 const HUMANIZED =
   "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.";
-const PORTFOLIO = "You can see my work at https://alex.example.com.";
 const coverLetter = (body: string) =>
-  ["Dear Jane Doe,", body, PORTFOLIO, "Sincerely,\nAlex Example"].join("\n\n");
+  ["Dear Jane Doe,", body, PORTFOLIO_LINE, "Sincerely,\nAlex Example"].join("\n\n");
 
 const letter = (page: Page) => page.getByLabel("Letter", { exact: true });
 const badge = (page: Page) => page.getByTestId("limit-badge");
@@ -71,10 +71,11 @@ test("revises the draft with feedback as a new version (FR-28 – FR-31, accepta
   await expect(versions(page).first()).toContainText("“Mention my React Native experience”");
   await expect(versions(page).first()).toContainText("Current");
 
-  // Claude got the current letter and the feedback (FR-29).
+  // Claude got the current letter, with {link} for the address (FR-16), and the feedback (FR-29).
   const [, revision] = await claudeRequests(page);
   const message = (revision?.body.messages as Array<{ content: string }>)[0]!.content;
-  expect(message).toContain(`<current_letter>\n${coverLetter(BODY)}\n</current_letter>`);
+  const current = coverLetter(BODY).replace("https://alex.example.com", "{link}");
+  expect(message).toContain(`<current_letter>\n${current}\n</current_letter>`);
   expect(message).toContain("<feedback>\nMention my React Native experience\n</feedback>");
 
   // Any number of times (FR-31); a guest's revisions use daily drafts too (FR-44).

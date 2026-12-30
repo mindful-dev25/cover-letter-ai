@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { assembleLetter, firstName, greeting, portfolioLine } from "@/lib/letter/templates";
+import { assembleLetter, firstName, greeting, LINK, portfolioLine } from "@/lib/letter/templates";
 
 const base = {
   body: "I rebuilt Brightpath's dashboard in React. It now loads 40% faster.",
   applicantName: "Alex Example",
   portfolioUrl: "https://alex.example.com",
+  linkLine: "There's more of my work at {link}.",
 };
 
 describe("letter templates", () => {
-  it("uses the exact portfolio wording (FR-16)", () => {
-    expect(portfolioLine("https://alex.example.com")).toBe(
-      "You can see my work at https://alex.example.com.",
+  it("puts the exact address into Claude's sentence, or into the app's own (FR-16)", () => {
+    const url = "https://alex.example.com/$&";
+    expect(portfolioLine(url, `Until then, ${LINK} has more.`)).toBe(
+      `Until then, ${url} has more.`,
     );
+    for (const none of [undefined, null, ""]) {
+      expect(portfolioLine(url, none)).toBe(
+        `If you'd like to see more of my work, it's at ${url}.`,
+      );
+    }
   });
 
   it("builds the email format (FR-17)", () => {
@@ -19,7 +26,7 @@ describe("letter templates", () => {
       [
         "Hi Jane,",
         base.body,
-        "You can see my work at https://alex.example.com.",
+        "There's more of my work at https://alex.example.com.",
         "Thank you,\nAlex Example",
       ].join("\n\n"),
     );
@@ -33,7 +40,7 @@ describe("letter templates", () => {
       [
         "Dear Hiring Manager,",
         base.body,
-        "You can see my work at https://alex.example.com.",
+        "There's more of my work at https://alex.example.com.",
         "Sincerely,\nAlex Example",
       ].join("\n\n"),
     );

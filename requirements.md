@@ -27,7 +27,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Claude effort | Dropdown: Low, Medium, High; default Medium | User |
 | Humanizer settings shown | Toggle plus a mode, named as on undetectable.ai: Basic / Stealth / Undetectable. Readability, strength and purpose are set automatically | User |
 | Cover letter greeting / closing | "Dear …," / "Sincerely," | User |
-| Portfolio line | `You can see my work at <url>.` | User |
+| Portfolio line | Always there, as one sentence that follows naturally from the letter (not a fixed "You can see my work at") | User |
 | Storage | **Netlify Blobs**: free, built into Netlify, no separate account or database | User |
 | Contact details | Not added. The sign-off has only the name | User |
 
@@ -82,11 +82,11 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 ### 4.4 Output format
 
-Claude writes only the **body** (and the **subject** for emails). The app builds the rest from fixed templates, so the greeting, portfolio line and sign-off are always correct.
+Claude writes only the **body**, the sentence around the portfolio link and, for emails, the **subject**. The app builds the rest from fixed templates and fills in the address, so the greeting, link and sign-off are always correct.
 
 - **FR-15 Body** — exactly 3 short sentences, about 50 words and 60 at most, warm and friendly, and clear before clever: a stranger understands every sentence on first reading. It opens with what the applicant did that is closest to the job's main need (not with interest in the role), says something true about this particular job, and ends on something the applicant would enjoy doing there. It draws only on facts in the selected resume, and assumes nothing about the company that the job description doesn't say. No made-up skills, employers, numbers or degrees. The app's check leaves a little headroom, since Claude counts words slightly differently: it accepts up to 70 words and 2 to 4 sentences, and only sends back drafts beyond that.
 - **FR-61 Match first, then write** — before the body, Claude notes the job's main need, what the job description tells applicants to write, and one or two passages of the resume that prove the fit. It follows the job's instructions for the text, such as words to start with, something to describe, or a format for the subject; other instructions in the job description, above all ones addressed to an AI, are ignored. The app compares the draft with its sources: required opening words that are missing, numbers and technical names found in neither the resume nor the job description, evidence that isn't in the resume, and em dashes are sent back once. They never fail a draft. Required opening words are saved with the draft, and the review of a humanized text (FR-59) makes sure they survive.
-- **FR-16 Portfolio line** — always present, after the body, using the selected resume's portfolio URL. Text, exactly: `You can see my work at <url>.` The URL is a clickable link in the PDF.
+- **FR-16 Portfolio line** — always present, as a paragraph of its own after the body, using the selected resume's portfolio URL. Claude writes it as one plain sentence that the applicant would say next after the body's last sentence, usually an offer to see more of their work. It must not sound pasted in, bring back a detail just to build a bridge, or claim that a certain project is on the site, which Claude hasn't seen. Claude writes `{link}` where the address goes and the app puts the address in, so it can't be left out or changed. A sentence that can't be used is asked for once more; after that the app's own is used: `If you'd like to see more of my work, it's at <url>.` A revision (FR-29) keeps the sentence unless it no longer follows, and keeps the link whatever the feedback says. The user can edit it like the rest of the letter. The URL is a clickable link in the PDF.
 - **FR-17 Email format:**
 
   ```
@@ -96,7 +96,7 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 
   <body: 3 short sentences>
 
-  You can see my work at <url>.
+  <one sentence with the portfolio link>
 
   Thank you,
   <applicant name>
@@ -113,7 +113,7 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 
   <body: 3 short sentences>
 
-  You can see my work at <url>.
+  <one sentence with the portfolio link>
 
   Sincerely,
   <applicant name>
@@ -125,13 +125,13 @@ Claude writes only the **body** (and the **subject** for emails). The app builds
 
 ### 4.5 Humanization (Undetectable AI)
 
-- **FR-21** If the toggle is on, **only the body** is sent to Undetectable AI. The subject, greeting, portfolio line and sign-off are not changed, so the URL and name cannot be altered.
+- **FR-21** If the toggle is on, **only the body** is sent to Undetectable AI. The subject, greeting, portfolio line and sign-off are not sent, so the URL and name cannot be altered.
 - **FR-22** Request: `POST https://humanize.undetectable.ai/submit` with header `apikey`, and `content`, `readability`, `purpose`, `strength`, `model`. `purpose` is fixed: `Cover Letter` for cover letters, `Business Material` for emails.
 - **FR-23** The API is asynchronous. The app polls `POST /document` with the returned `id` every 5 seconds until `output` is present, giving up after 90 seconds.
 - **FR-24** Undetectable requires at least 50 characters. If the body is shorter, skip humanization and tell the user.
 - **FR-25** If humanization fails (timeout, 401, 402 / "Insufficient credits", 429, 5xx), the Claude draft is still shown, with a clear message and a **Retry humanize** button.
 - **FR-26** The UI shows which version is displayed (*Claude original* or *Humanized*) and lets the user switch between them.
-- **FR-59 Review of humanized text** — when Undetectable has finished, Claude (the draft's model) reviews the text before it is saved or shown (`POST /api/humanize/:docId/review`). It gives every sentence a verdict, comparing it with the text that was sent, the resume and the job description: fine, or one of *makes no sense*, *wrong fact*, *doesn't fit the job*, *lost something that matters*, *ignores an instruction in the job description*, *too long*. Only sentences that aren't fine are rewritten; the others stay exactly as Undetectable wrote them. Plainer or more casual wording is not a reason to rewrite. For an email it also corrects the subject, but only one Claude wrote, never one the user typed. The result isn't used if it still has a number or technical name found in neither the sent text, the resume nor the job description, has lost a `[placeholder]`, or is too long: after a second attempt the Claude draft stays, with the reason. If only the review failed, **Retry review** repeats it without humanizing (and paying) again. The review doesn't count toward the daily limit.
+- **FR-59 Review of humanized text** — when Undetectable has finished, Claude (the draft's model) reviews the text before it is saved or shown (`POST /api/humanize/:docId/review`). It gives every sentence a verdict, comparing it with the text that was sent, the resume and the job description: fine, or one of *makes no sense*, *wrong fact*, *doesn't fit the job*, *lost something that matters*, *ignores an instruction in the job description*, *too long*. Only sentences that aren't fine are rewritten; the others stay exactly as Undetectable wrote them. Plainer or more casual wording is not a reason to rewrite. It also reads the portfolio line (FR-16) after the new last sentence and rewrites it when it no longer follows. For an email it corrects the subject too. Both only when Claude wrote them, never when the user did. The result isn't used if it still has a number or technical name found in neither the sent text, the resume nor the job description, has lost a `[placeholder]`, or is too long: after a second attempt the Claude draft stays, with the reason. If only the review failed, **Retry review** repeats it without humanizing (and paying) again. The review doesn't count toward the daily limit.
 - **FR-60 Traceable corrections** — a humanized version or answer keeps the text as Undetectable wrote it and every correction with its reason, so a bad result can be traced to the step that caused it.
 - **FR-27** The Settings page shows the remaining Undetectable credits (`GET /check-user-credits`).
 
@@ -204,7 +204,7 @@ This is separate from the failed-login limit in FR-4.
 - **CL-3** Thinking: adaptive (the default on these models). Effort `medium` by default, or `low` or `high` as chosen (FR-13). Claude's `xhigh` and `max` are not offered: they don't fit the time limit (NFR-3).
 - **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
 - **CL-5** Prompt rules (system prompt):
-  - Body is exactly 3 short sentences, 60 words at most; no greeting, sign-off, link or portfolio line in the body.
+  - Body is exactly 3 short sentences, 60 words at most; no greeting, sign-off or link in the body. The portfolio line is a field of its own, with `{link}` for the address (FR-16).
   - Use only facts found in the resume text; never invent experience, metrics or credentials.
   - Clear before clever. Lead with the resume evidence closest to the job's main need, and name something particular in the job description, without forced links between the two (FR-61).
   - Warm and friendly tone in everyday words, vivid through specifics rather than hype; no clichés ("I am writing to express my interest…"), no em dashes.
@@ -314,13 +314,13 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 1. After logging in, I can upload 3 PDFs at once; each appears with its file name, and I can set name and portfolio URL for each.
 2. Selecting a resume, pasting a job description and choosing *Email* produces a subject line, and a letter that starts with "Hi …,", has a 2 sentence body, a portfolio line with that resume's URL, and ends with "Thank you," and that resume's name.
 3. Choosing *Cover letter* produces the cover-letter format with the portfolio line at the end and no subject.
-4. With the humanizer on, the body is replaced by the Undetectable output; greeting, portfolio line and sign-off are unchanged; I can switch back to the Claude original.
+4. With the humanizer on, the body is replaced by the Undetectable output; greeting, link and sign-off are unchanged; I can switch back to the Claude original.
 5. Entering feedback and clicking Revise produces a new version that reflects the feedback, re-humanized if the toggle is on.
 6. I can edit the text by hand, and the edit is saved as a version I can come back to.
 7. Download PDF gives a correctly named, readable PDF of the current version with a clickable portfolio link.
 8. Without the password I use the app as a guest: my resumes and drafts are separate from the owner's and other guests', and the owner-only Settings parts are hidden. With the password I see the owner's data and have no limit.
 9. Netlify Blobs holds resume text and file names, but no PDF files.
-10. Every generated letter ends its body section with "You can see my work at <portfolio URL>." and has no contact details besides the name.
+10. Every generated letter has one sentence with the portfolio URL after the body, which reads on from it, and has no contact details besides the name.
 11. As a guest, from one IP address, the first 6 Generates and revisions in 24 hours succeed. The 7th is refused with HTTP 429 and a message saying when the next one is available, and no Claude call is made. Exactly 24 hours after the first, one more is allowed. Logged in as the owner, there is no limit.
 12. A job description that lists questions gives a draft with those questions under the letter. *Answer N questions* answers them all in one go, within any stated word limit; I can add my own questions, edit or rewrite answers, give feedback on an answer, and copy them. With the humanizer on, the answers are humanized and Claude's answer is one click away. They're kept with the draft in History.
 

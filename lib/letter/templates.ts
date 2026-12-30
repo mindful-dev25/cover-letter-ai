@@ -1,7 +1,16 @@
 import type { OutputType } from "@/lib/schemas/draft";
 
-/** The fixed parts of every letter (FR-16 – FR-18). Claude only writes the body and subject. */
-export const portfolioLine = (url: string) => `You can see my work at ${url}.`;
+/**
+ * Stands for the portfolio address in the sentence Claude writes around it (FR-16). The app puts
+ * the address in, so it is always there and always right.
+ */
+export const LINK = "{link}";
+
+/** Used when Claude's own sentence can't be. */
+export const DEFAULT_LINK_LINE = `If you'd like to see more of my work, it's at ${LINK}.`;
+
+export const portfolioLine = (url: string, line?: string | null) =>
+  (line || DEFAULT_LINK_LINE).split(LINK).join(url);
 
 const TITLES = /^(mr|mrs|ms|miss|mx|dr|prof)\.?\s+/i;
 
@@ -29,6 +38,8 @@ export type LetterParts = {
   contactName: string | null;
   applicantName: string;
   portfolioUrl: string;
+  /** The sentence with the link, with LINK in place of the address. */
+  linkLine?: string | null;
 };
 
 /**
@@ -39,7 +50,7 @@ export function assembleLetter(parts: LetterParts): string {
   return [
     greeting(parts.outputType, parts.contactName),
     parts.body.trim(),
-    portfolioLine(parts.portfolioUrl.trim()),
+    portfolioLine(parts.portfolioUrl.trim(), parts.linkLine),
     signOff(parts.outputType, parts.applicantName),
   ].join("\n\n");
 }

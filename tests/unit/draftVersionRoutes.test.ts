@@ -33,7 +33,14 @@ const reply = (body = REVISED, subject = "Revised subject") => ({
   content: [
     {
       type: "text",
-      text: JSON.stringify({ subject, body, company: "Other", role: "Other", contact_name: "" }),
+      text: JSON.stringify({
+        subject,
+        body,
+        portfolio_line: "More of that is at {link}.",
+        company: "Other",
+        role: "Other",
+        contact_name: "",
+      }),
     },
   ],
 });
@@ -119,7 +126,10 @@ describe("POST /api/drafts/:id/revise", () => {
       feedback: "Mention React Native",
       sourceVersionId: generated.id,
     });
-    expect(revised.fullText).toBe(FULL.replace(BODY, REVISED));
+    // The sentence with the link is written anew to follow the new body (FR-16).
+    expect(revised.fullText).toBe(
+      FULL.replace(BODY, REVISED).replace("You can see my work at", "More of that is at"),
+    );
     expect(updated.currentVersionId).toBe(revised.id);
     // Company and role from the first draft are kept.
     expect(updated).toMatchObject({ company: "Acme", role: "Frontend Engineer" });
@@ -127,7 +137,7 @@ describe("POST /api/drafts/:id/revise", () => {
     const request = create.mock.calls[0]![0];
     expect(request.model).toBe("claude-sonnet-5-5");
     expect(userMessage()).toContain(
-      `<current_letter>\nSubject: Application for Frontend Engineer – Acme\n\n${FULL}\n</current_letter>`,
+      `<current_letter>\nSubject: Application for Frontend Engineer – Acme\n\n${FULL.replace("https://alex.example.com", "{link}")}\n</current_letter>`,
     );
     expect(userMessage()).toContain("<feedback>\nMention React Native\n</feedback>");
     expect(userMessage()).toContain("Built a React Native app");

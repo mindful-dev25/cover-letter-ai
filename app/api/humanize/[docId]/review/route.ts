@@ -10,6 +10,7 @@ import { extractBody } from "@/lib/letter/split";
 import {
   applicantAddedFacts,
   buildHumanizedVersion,
+  claudesLinkLine,
   claudeWroteSubject,
   withNewVersion,
   withSubject,
@@ -25,7 +26,8 @@ import { isDocumentId, undetectableErrorResponse } from "@/lib/undetectable/rout
  * POST /api/humanize/:docId/review — reviews a finished text (FR-59) and saves it as a
  * `humanized` version of `versionId` (body replaced, the rest kept), the draft's current
  * version. Claude compares it with the body that was sent, the resume and the job description,
- * and rewrites only sentences that went wrong. For emails it looks at the subject too.
+ * and rewrites only sentences that went wrong. It also looks at whether the sentence with the
+ * portfolio link still fits, and for emails at the subject.
  *
  * A request of its own, so the review has the whole function time for itself, and a review that
  * failed can be repeated without humanizing (and paying) again. When the text can't be saved
@@ -68,7 +70,7 @@ export const POST = withErrors(
     // The resume may have been deleted since; the review then relies on the draft.
     const resume = draft.resumeId ? await resumeRepoFor(auth.viewer).get(draft.resumeId) : null;
     // What was sent to Undetectable: the body in the letter, which may have been edited.
-    const original = extractBody(source.fullText) || source.body;
+    const original = extractBody(source.fullText, draft.portfolioUrl) || source.body;
     let review: Review;
     try {
       review = await reviewHumanized({
@@ -85,6 +87,7 @@ export const POST = withErrors(
           },
         ],
         subject: claudeWroteSubject(draft, source) ? source.subject : null,
+        linkLine: claudesLinkLine(draft, source),
         trustOriginal: applicantAddedFacts(draft),
         totalBudgetMs: CLAUDE_SETTINGS.totalBudgetMs - (Date.now() - started),
       });
@@ -108,9 +111,12 @@ export const POST = withErrors(
     const version = buildHumanizedVersion(
       latest,
       review.subject.fixes.length > 0 ? withSubject(source, review.subject.text!) : source,
-      body.text,
+      { body: body.text, linkLine: review.linkLine.text },
       docId,
-      { rawText: humanized, fixes: [...body.fixes, ...review.subject.fixes] },
+      {
+        rawText: humanized,
+        fixes: [...body.fixes, ...review.linkLine.fixes, ...review.subject.fixes],
+      },
     );
     return done(await repo.save(withNewVersion(latest, version)));
   },

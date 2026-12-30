@@ -29,12 +29,12 @@ export const POST = withErrors(async (request: Request) => {
     return jsonError(409, "already_humanized", "This version is already humanized.");
   }
   // The body as it is in the letter now, which may have been edited by hand.
-  const body = splitLetter(version.fullText)?.body;
+  const body = splitLetter(version.fullText, draft.portfolioUrl)?.body;
   if (!body) {
     return jsonError(
       422,
       "no_body",
-      "Can't humanize this version: the greeting or the “You can see my work at” line was changed, so the body can't be found.",
+      "Can't humanize this version: the greeting or the paragraph with your portfolio link was changed, so the body can't be found.",
     );
   }
   if (body.length < MIN_HUMANIZE_CHARS) {

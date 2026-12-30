@@ -9,7 +9,8 @@ import { lostFacts, unknownFacts } from "@/lib/text/facts";
 import { countWords } from "@/lib/text/limits";
 import { splitSentences } from "@/lib/text/sentences";
 import { lostPlaceholders } from "@/lib/undetectable/answers";
-import { containsUrl, MAX_SUBJECT_CHARS, startsWithWords } from "./output";
+import { LINK } from "@/lib/letter/templates";
+import { cleanLinkLine, containsUrl, MAX_SUBJECT_CHARS, startsWithWords } from "./output";
 import { CLAUDE_SETTINGS, requestChecked } from "./structured";
 
 /**
@@ -43,6 +44,12 @@ export type ReviewInput = {
   /** An email subject Claude wrote. Leave out one the applicant typed: it isn't ours to change. */
   subject?: string | null;
   /**
+   * The sentence with the portfolio link that follows the letter, with LINK for the address
+   * (FR-16). Humanizing changes the sentence before it, so it may no longer fit. Leave out one
+   * the applicant typed.
+   */
+  linkLine?: string | null;
+  /**
    * The applicant edited the draft or gave feedback, so it can hold true facts the resume
    * doesn't.
    */
@@ -60,6 +67,8 @@ export type Review = {
   texts: ReviewedText[];
   /** The subject to use, and its fix when it was changed. */
   subject: { text: string | null; fixes: HumanizeReview["fixes"] };
+  /** The same for the sentence with the link. */
+  linkLine: { text: string | null; fixes: HumanizeReview["fixes"] };
 };
 
 const VERDICTS = ["fine", ...FIX_REASONS] as const;
@@ -88,6 +97,13 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
       },
       description: "One entry for every numbered sentence, in order.",
     },
+    link_line: {
+      type: "object",
+      properties: verdictFields,
+      required: ["problem", "verdict", "replacement"],
+      additionalProperties: false,
+      description: "The line with the link after the text; fine when there is none.",
+    },
     subject: {
       type: "object",
       properties: verdictFields,
@@ -96,7 +112,7 @@ export const REVIEW_OUTPUT_JSON_SCHEMA = {
       description: "The email subject; fine when there is none.",
     },
   },
-  required: ["sentences", "subject"],
+  required: ["sentences", "link_line", "subject"],
   additionalProperties: false,
 } as const;
 
@@ -108,6 +124,8 @@ const VerdictSchema = z.object({
 const ReviewSchema = z.object({
   sentences: z.array(VerdictSchema.extend({ n: z.number() })),
   subject: VerdictSchema,
+  // The test mocks may leave it out.
+  link_line: VerdictSchema.default({ problem: "", verdict: "fine", replacement: "" }),
 });
 type ReviewOutput = z.infer<typeof ReviewSchema>;
 
@@ -132,6 +150,8 @@ How to rewrite a sentence:
 - An empty "replacement" removes the sentence. Do that only when the rest of the text already says what it says.
 
 <checks> holds findings from a simple program that can't read. Look at each one, but decide for yourself: "less than 1%" is fine for "under 1%".
+
+If there is a <link_line>, it is the next paragraph of the letter, after the last sentence of the text. ${LINK} stands for the address of the applicant's portfolio. It was written to follow the original's last sentence, and that sentence has changed. Read it right after the last sentence as that will be with your changes. If it reads on, as the next thing the same person would say, it is "fine". If it sounds pasted in, as "You can see my work at ${LINK}." does after most sentences, refers to something that is no longer there or repeats what was just said, its verdict is "makes_no_sense" and you write a new one: one short, plain sentence that the same person would say next, usually an offer to see more of their work before the two of them talk, with ${LINK} exactly once. Don't bring back a detail of the last sentence just to build a bridge. You haven't seen the portfolio, so never say or suggest that a certain project, employer or result is there.
 
 If there is a <subject>, judge it the same way: it must make sense to someone who sees it in a full inbox, be true to the resume, name the right job, and follow any instruction the job description gives for the subject. Rewrite it only if it doesn't, in at most ${MAX_SUBJECT_CHARS} characters.
 
@@ -241,6 +261,17 @@ export function applyReview(
   return why ? { ok: false, why } : { ok: true, text: joined, fixes };
 }
 
+/** The sentence with the link after the review. One that can't be used is ignored. */
+function applyLinkLine(line: string | null, output: ReviewOutput) {
+  const { verdict, problem, replacement } = output.link_line;
+  const after = cleanLinkLine(replacement);
+  if (!line || verdict === "fine" || !after || after === line) return { text: line, fixes: [] };
+  return {
+    text: after,
+    fixes: [{ part: "link" as const, reason: verdict, problem, before: line, after }],
+  };
+}
+
 /** The subject after the review. A rewrite that breaks the rules is ignored: Claude's stays. */
 function applySubject(subject: string | null, output: ReviewOutput, sources: readonly string[]) {
   const { verdict, problem, replacement } = output.subject;
@@ -286,7 +317,9 @@ ${checks}
 </checks>
 </text>`;
   });
+  const link = input.linkLine ? `\n\n<link_line>${input.linkLine}</link_line>` : "";
   const subject = input.subject ? `\n\n<subject>${input.subject}</subject>` : "";
+  const also = [...(link ? ["the link line"] : []), ...(subject ? ["the subject"] : [])];
   const retry = problems?.length
     ? `\n\nA previous review was rejected because of this: ${problems.join("; ")}. Correct that too.`
     : "";
@@ -298,9 +331,9 @@ ${resume}
 ${input.jobDescription.trim()}
 </job_description>
 
-${texts.join("\n\n")}${subject}
+${texts.join("\n\n")}${link}${subject}
 
-${trust}Review every numbered sentence${input.subject ? " and the subject" : ""}.${retry}`;
+${trust}Review ${["every numbered sentence", ...also].join(" and ")}.${retry}`;
 }
 
 /** Everything a text's facts may come from. */
@@ -347,5 +380,9 @@ export async function reviewHumanized(input: ReviewInput, now = Date.now): Promi
   const subjectSources = [subject ?? "", input.resumeText ?? "", input.jobDescription].concat(
     input.texts.map((t) => t.original),
   );
-  return { texts: review(output), subject: applySubject(subject ?? null, output, subjectSources) };
+  return {
+    texts: review(output),
+    subject: applySubject(subject ?? null, output, subjectSources),
+    linkLine: applyLinkLine(input.linkLine ?? null, output),
+  };
 }

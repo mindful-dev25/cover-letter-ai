@@ -41,7 +41,7 @@ test("at 375 px every page fits the screen and the Generator is one column", asy
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(letter(page)).toHaveValue(/You can see my work at/);
+  await expect(letter(page)).toHaveValue(/https:\/\/alex\.example\.com/);
   await expectNoSidewaysScroll(page, "generator with a draft");
 
   // The result sits below the form, not beside it.

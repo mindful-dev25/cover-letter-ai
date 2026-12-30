@@ -49,6 +49,7 @@ export const POST = withErrors(
         jobDescription: draft.jobDescription,
         currentSubject: source.subject,
         currentText: source.fullText,
+        portfolioUrl: draft.portfolioUrl,
         feedback,
         voiceSample: draft.voiceSample,
       });

@@ -4,37 +4,41 @@ import {
   type DraftVersion,
   type HumanizeReview,
 } from "@/lib/schemas/draft";
-import { extractBody, replaceBody } from "./split";
-import { assembleLetter } from "./templates";
+import { extractBody, joinLetter, splitLetter } from "./split";
+import { assembleLetter, LINK, portfolioLine } from "./templates";
 
-const assemble = (draft: Draft, body: string) =>
+const assemble = (draft: Draft, body: string, linkLine: string | null) =>
   assembleLetter({
     outputType: draft.outputType,
     body,
     contactName: draft.contactName,
     applicantName: draft.applicantName,
     portfolioUrl: draft.portfolioUrl,
+    linkLine,
   });
 
 /**
- * A humanized version of `source`: only the body changes (FR-21). Everything around it is kept
- * as it was, including hand edits to the greeting or sign-off.
+ * A humanized version of `source`: the body changes (FR-21), and the sentence with the link when
+ * the review rewrote it to fit. Everything around them is kept as it was, including hand edits to
+ * the greeting or sign-off.
  */
 export function buildHumanizedVersion(
   draft: Draft,
   source: DraftVersion,
-  body: string,
+  { body, linkLine }: { body: string; linkLine: string | null },
   documentId: string,
   review: HumanizeReview,
   now = new Date(),
 ): DraftVersion {
+  const parts = splitLetter(source.fullText, draft.portfolioUrl);
+  const link = parts && linkLine ? portfolioLine(draft.portfolioUrl, linkLine) : parts?.link;
   return {
     id: crypto.randomUUID(),
     kind: "humanized",
     subject: source.subject,
     subjectOptions: source.subjectOptions,
     body,
-    fullText: replaceBody(source.fullText, body) ?? assemble(draft, body),
+    fullText: parts ? joinLetter({ ...parts, body, link: link! }) : assemble(draft, body, linkLine),
     feedback: null,
     undetectableDocumentId: documentId,
     sourceVersionId: source.id,
@@ -50,6 +54,19 @@ export const claudeWroteSubject = (draft: Draft, version: DraftVersion): boolean
       (v.kind === "generated" || v.kind === "revised") &&
       [v.subject, ...(v.subjectOptions ?? [])].includes(version.subject),
   );
+
+/**
+ * The sentence with the link in this version, with LINK for the address, or null when the
+ * applicant wrote it themselves (FR-16). Theirs isn't ours to change.
+ */
+export function claudesLinkLine(draft: Draft, version: DraftVersion): string | null {
+  const linkIn = (v: DraftVersion) => splitLetter(v.fullText, draft.portfolioUrl)?.link;
+  const link = linkIn(version);
+  const ours = draft.versions.some(
+    (v) => ["generated", "revised", "humanized"].includes(v.kind) && linkIn(v) === link,
+  );
+  return link && ours ? link.replace(draft.portfolioUrl, () => LINK) : null;
+}
 
 /** The version with a corrected subject, also in its place among the options (FR-59, FR-62). */
 export const withSubject = (version: DraftVersion, subject: string): DraftVersion => ({
@@ -74,7 +91,12 @@ export const applicantAddedFacts = (draft: Draft): boolean =>
 export function buildRevisedVersion(
   draft: Draft,
   source: DraftVersion,
-  letter: { subject: string | null; subjectOptions?: string[]; body: string },
+  letter: {
+    subject: string | null;
+    subjectOptions?: string[];
+    body: string;
+    linkLine: string | null;
+  },
   feedback: string,
   now = new Date(),
 ): DraftVersion {
@@ -84,7 +106,7 @@ export function buildRevisedVersion(
     subject: draft.outputType === "email" ? letter.subject : null,
     subjectOptions: draft.outputType === "email" ? letter.subjectOptions : undefined,
     body: letter.body,
-    fullText: assemble(draft, letter.body),
+    fullText: assemble(draft, letter.body, letter.linkLine),
     feedback,
     undetectableDocumentId: null,
     sourceVersionId: source.id,
@@ -94,7 +116,7 @@ export function buildRevisedVersion(
 
 /**
  * A manual edit of `source` (FR-32, FR-33). The text is kept as typed; `body` is the part
- * between greeting and portfolio line, or "" if that structure was changed.
+ * between greeting and link paragraph, or "" if that structure was changed.
  */
 export function buildEditedVersion(
   draft: Draft,
@@ -107,7 +129,7 @@ export function buildEditedVersion(
     kind: "edited",
     subject: draft.outputType === "email" ? edit.subject : null,
     subjectOptions: source.subjectOptions,
-    body: extractBody(edit.fullText),
+    body: extractBody(edit.fullText, draft.portfolioUrl),
     fullText: edit.fullText,
     feedback: null,
     undetectableDocumentId: null,

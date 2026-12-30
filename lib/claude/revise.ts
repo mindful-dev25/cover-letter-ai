@@ -13,6 +13,7 @@ export type ReviseInput = {
   /** The letter as it is now, including manual edits (FR-29). */
   currentSubject: string | null;
   currentText: string;
+  portfolioUrl: string;
   feedback: string;
   /** The sample the draft was written with (FR-63). */
   voiceSample?: string;

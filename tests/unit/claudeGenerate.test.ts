@@ -44,6 +44,7 @@ describe("generateLetter", () => {
       subjectOptions: [good.subject],
       openingWords: null,
       body: good.body,
+      linkLine: null,
       company: "Acme",
       role: "Frontend Engineer",
       contactName: "Jane Doe",

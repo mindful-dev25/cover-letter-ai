@@ -31,7 +31,7 @@ async function generate(page: Page) {
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(letter(page)).toHaveValue(/You can see my work at/);
+  await expect(letter(page)).toHaveValue(/https:\/\/alex\.example\.com/);
 }
 
 test.beforeEach(async ({ page, context }) => {
@@ -157,7 +157,7 @@ test("the Generator works from the keyboard, with visible focus on every stop (N
   expect(noFocusRing).toEqual([]);
   await expect(generateButton).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(letter(page)).toHaveValue(/You can see my work at/);
+  await expect(letter(page)).toHaveValue(/https:\/\/alex\.example\.com/);
 
   // The draft's controls (export, feedback, versions) show focus too, to the end of the page.
   await letter(page).focus();

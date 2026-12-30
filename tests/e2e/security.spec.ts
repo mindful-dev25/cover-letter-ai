@@ -56,7 +56,7 @@ test("upload, generate, download and copy all work under the policy", async ({ p
   await page.getByRole("link", { name: "Generator" }).click();
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(letter(page)).toHaveValue(/You can see my work at/);
+  await expect(letter(page)).toHaveValue(/https:\/\/alex\.example\.com/);
 
   // pdf-lib builds the PDF in the browser and downloads it from a blob: URL (FR-35).
   const download = page.waitForEvent("download");

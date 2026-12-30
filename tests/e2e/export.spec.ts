@@ -1,15 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { readPdf } from "../support/readPdf";
-import { addResume, BODY, JOB, startAsGuest, resetTestData, useUniqueIp } from "./helpers";
+import {
+  PORTFOLIO_LINE,
+  addResume,
+  BODY,
+  JOB,
+  startAsGuest,
+  resetTestData,
+  useUniqueIp,
+} from "./helpers";
 
 const SUBJECT = "Application for Senior Frontend Engineer – Acme";
-const EMAIL = [
-  "Hi Jane,",
-  BODY,
-  "You can see my work at https://alex.example.com.",
-  "Thank you,\nAlex Example",
-].join("\n\n");
+const EMAIL = ["Hi Jane,", BODY, PORTFOLIO_LINE, "Thank you,\nAlex Example"].join("\n\n");
 
 const letter = (page: Page) => page.getByLabel("Letter", { exact: true });
 
@@ -18,7 +21,7 @@ async function generate(page: Page, outputType: "Email" | "Cover letter") {
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("radio", { name: outputType }).click();
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(letter(page)).toHaveValue(/You can see my work at/);
+  await expect(letter(page)).toHaveValue(/https:\/\/alex\.example\.com/);
 }
 
 async function downloadPdf(page: Page) {
@@ -56,7 +59,7 @@ test("downloads a named PDF of the email with a clickable link (FR-35 – FR-37,
   const text = pdf.pages[0]!.text;
   expect(text).toContain(`Subject: ${SUBJECT}`);
   expect(text).toContain("Hi Jane,");
-  expect(text).toContain("You can see my work at https://alex.example.com.");
+  expect(text).toContain(PORTFOLIO_LINE);
   expect(text).toContain("Alex Example");
   expect(text.replace(/\s+/g, " ")).toContain(BODY);
   expect(pdf.pages[0]!.links).toEqual([expect.stringMatching(/^https:\/\/alex\.example\.com\/?$/)]);

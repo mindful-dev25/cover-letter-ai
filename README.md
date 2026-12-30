@@ -48,7 +48,7 @@ Open **Resumes** in the top bar. You can keep several resumes, for example one f
 2. The text is read in your browser; the PDF itself is never uploaded. For each file the app fills in what it found:
    - **Label**: the name shown in the resume picker, such as "Frontend". Change it to something you'll recognise.
    - **Applicant name**: used to sign the letter.
-   - **Portfolio URL**: added to every letter as "You can see my work at …".
+   - **Portfolio URL**: added to every letter, in a sentence that follows from the rest.
 3. Check the details, open **Show extracted text** if you want to see what was read, then click **Save resume**. **Discard** drops a file you don't want.
 
 ![The saved resumes](docs/screenshots/resumes-saved.png)
@@ -76,7 +76,7 @@ Open **Generator** (the home page).
    - **Undetectable**: the strongest rewrite, a little slower.
 6. Click **Generate**. Claude writes the draft in about 15 seconds with medium effort; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. Rewritten sentences can read more like AI text to a detector again. If a text can't be saved, the Claude draft stays and a note says why.
 
-The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model, effort and humanizer choices are remembered for next time.
+The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. After the body comes one sentence with your portfolio link. Claude writes it to follow from the last thing the letter says, and the app fills in the exact address. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model, effort and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 
@@ -84,7 +84,7 @@ The body is always short: 3 warm, friendly sentences (60 words at most). Claude 
 
 The **Result** panel shows the company and role Claude found, the output type and model, and the draft:
 
-- **Claude original / Humanized**: when humanizing is on, switch between the two versions of the body. Only the body is humanized; the greeting, portfolio line and sign-off stay as they are.
+- **Claude original / Humanized**: when humanizing is on, switch between the two versions of the body. Only the body is humanized; the greeting and sign-off stay as they are, and the sentence with your portfolio link changes only when it no longer fits.
 - **Subject** (emails only) and **Letter**: edit them directly, then click **Save**. Your edit is saved as a new version. Under the subject are two others to choose from; click one to use it.
 - Export with the buttons under the letter:
 

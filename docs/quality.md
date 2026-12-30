@@ -179,3 +179,15 @@ The 14 humanized texts of step 5, reviewed twice with each limit. The detector r
 - Side by side the longer text was preferred 2 times and the shorter one 7 times; 19 were equal. It is also less easy to follow (3 to 9), because more of Undetectable's filler stays.
 - So corrections for length were not the reason that final texts are taken for AI, as step 5 suspected.
 - What does go with it, in all 77 different final texts scored so far: mostly the job. Of the eight jobs, four were always taken for AI, one never and one once. Also the opening: where the review kept Undetectable's first sentence, 3 of 11 texts were taken for AI, and where it rewrote it 47 of 66. That is a lead, not proof, because for those four jobs it always rewrote it.
+
+### 8. A portfolio link that fits the letter, 2026-12-30
+
+**Result: Claude writes the sentence around the link.** Until now every letter ended with "You can see my work at …", whatever came before it.
+
+Opus 5.6 with medium effort, the eight jobs, read by hand. It cost about $1.50 of Claude and no Undetectable AI credits.
+
+- **First wording, "pick up from the last sentence":** all eight lines were tied to the letter, but half of them forced it, such as "Before we get to the tables, you can see some of my work at …".
+- **Second wording, in use:** the usual step is an offer to see more before the two talk, and a forced bridge is one of the examples of what not to do. All eight read on naturally, such as "There's more of my engineering work at …, if you'd like a look before we talk." None claims that a certain project is on the site. No draft needed a second attempt.
+- **After humanizing:** eight humanized texts of step 5, reviewed with the old fixed line and with a good new one. The review rewrote the old line 8 of 8 times and left the new one alone 8 of 8 times.
+- **Revisions:** three, one each. The line stayed when the feedback was about something else, also one in the applicant's own words, and when the feedback asked to remove the link.
+- The lines are alike from letter to letter. That is fine, since each goes to a different employer.

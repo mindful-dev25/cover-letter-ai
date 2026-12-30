@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  PORTFOLIO_LINE,
   addResume,
   BODY,
   JOB,
@@ -15,7 +16,6 @@ import { TEST_UNDETECTABLE_KEY } from "./testEnv";
 /** What the mock Undetectable returns by default (tidied to one paragraph by the app). */
 const HUMANIZED =
   "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.";
-const PORTFOLIO = "You can see my work at https://alex.example.com.";
 
 /** The first status check happens 5 s after submitting (FR-23), past Playwright's default wait. */
 const HUMANIZE_WAIT = { timeout: 15_000 };
@@ -66,14 +66,14 @@ test("replaces only the body and can switch back (FR-21, FR-26, acceptance 4)", 
     HUMANIZE_WAIT,
   );
   await expect(letter(page)).toHaveValue(
-    ["Hi Jane,", HUMANIZED, PORTFOLIO, "Thank you,\nAlex Example"].join("\n\n"),
+    ["Hi Jane,", HUMANIZED, PORTFOLIO_LINE, "Thank you,\nAlex Example"].join("\n\n"),
   );
   await expect(page.getByLabel("Subject")).toHaveValue(subject);
 
   await versionButton(page, "Claude original").click();
   await expect(versionButton(page, "Claude original")).toHaveAttribute("aria-pressed", "true");
   await expect(letter(page)).toHaveValue(
-    ["Hi Jane,", BODY, PORTFOLIO, "Thank you,\nAlex Example"].join("\n\n"),
+    ["Hi Jane,", BODY, PORTFOLIO_LINE, "Thank you,\nAlex Example"].join("\n\n"),
   );
   await expect(page.getByLabel("Subject")).toHaveValue(subject);
   await versionButton(page, "Humanized").click();

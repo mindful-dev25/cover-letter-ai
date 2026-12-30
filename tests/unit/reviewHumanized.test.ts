@@ -172,6 +172,52 @@ describe("reviewHumanized", () => {
     }
   });
 
+  it("rewrites the sentence with the link when it no longer follows (FR-16)", async () => {
+    const linkLine = "You can see my work at {link}.";
+    const verdict = (replacement: string, verdict = "makes_no_sense") => ({
+      stop_reason: "end_turn",
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            sentences: [1, 2, 3].map((n) => (n === 1 ? fix(1, "I led it in React.") : fine(n))),
+            subject: { verdict: "fine", problem: "", replacement: "" },
+            link_line: { verdict, problem: "Pasted in", replacement },
+          }),
+        },
+      ],
+    });
+    const after = "If you'd like to see more before we talk, it's at {link}.";
+    create.mockResolvedValueOnce(verdict(after));
+    expect((await reviewHumanized({ ...input, linkLine })).linkLine).toEqual({
+      text: after,
+      fixes: [
+        {
+          part: "link",
+          reason: "makes_no_sense",
+          problem: "Pasted in",
+          before: linkLine,
+          after,
+        },
+      ],
+    });
+    expect(sentMessage()).toContain(`<link_line>${linkLine}</link_line>`);
+    expect(sentMessage()).toMatch(
+      /Review every numbered sentence and the link line and the subject/,
+    );
+
+    // One that is fine, or can't be used, leaves the sentence as it was.
+    const kept = { text: linkLine, fixes: [] };
+    for (const reply of [verdict(after, "fine"), verdict("My work is great."), verdict("")]) {
+      create.mockResolvedValueOnce(reply);
+      expect((await reviewHumanized({ ...input, linkLine })).linkLine).toEqual(kept);
+    }
+    // There is nothing to change when the applicant wrote it.
+    create.mockResolvedValueOnce(verdict(after));
+    expect((await reviewHumanized(input)).linkLine).toEqual({ text: null, fixes: [] });
+    expect(sentMessage(4)).not.toContain("link_line");
+  });
+
   it("reviews several answers at once, each judged on its own", async () => {
     const answer = (original: string, humanized: string, maxChars?: number) => ({
       original,

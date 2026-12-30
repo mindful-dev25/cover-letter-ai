@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  PORTFOLIO_LINE,
   addResume,
   BODY,
   claudeRequests,
@@ -42,12 +43,7 @@ test("writes an email in the required format (FR-17, acceptance 2 and 10)", asyn
     "Application for Senior Frontend Engineer – Acme",
   );
   await expect(letter(page)).toHaveValue(
-    [
-      "Hi Jane,",
-      BODY,
-      "You can see my work at https://alex.example.com.",
-      "Thank you,\nAlex Example",
-    ].join("\n\n"),
+    ["Hi Jane,", BODY, PORTFOLIO_LINE, "Thank you,\nAlex Example"].join("\n\n"),
   );
   await expect(page.getByText("Senior Frontend Engineer at Acme")).toBeVisible();
   await expect(badge(page)).toHaveText("2 of 3 drafts left today");
@@ -72,12 +68,7 @@ test("writes a cover letter with no subject (FR-18, acceptance 3)", async ({ pag
   await generateButton(page).click();
 
   await expect(letter(page)).toHaveValue(
-    [
-      "Dear Hiring Manager,",
-      BODY,
-      "You can see my work at https://alex.example.com.",
-      "Sincerely,\nAlex Example",
-    ].join("\n\n"),
+    ["Dear Hiring Manager,", BODY, PORTFOLIO_LINE, "Sincerely,\nAlex Example"].join("\n\n"),
   );
   await expect(page.getByLabel("Subject")).toHaveCount(0);
   const [request] = await claudeRequests(page);

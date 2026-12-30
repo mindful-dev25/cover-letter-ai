@@ -86,6 +86,10 @@ export const BODY =
 export const REVISED_BODY =
   "I led the rebuild of Brightpath Labs' customer dashboard and shipped its React Native companion app. I'd bring that same mix of web and mobile work to this role. I'd love to help your customers feel that difference.";
 
+/** The sentence with the link the mock Claude writes, with the address of `addResume`. */
+export const PORTFOLIO_LINE =
+  "If you'd like to see more of my work before we talk, it's at https://alex.example.com.";
+
 /** Saves a resume through the API and returns its id. */
 export async function addResume(page: Page, label = "Frontend") {
   const response = await page.request.post("/api/resumes", {

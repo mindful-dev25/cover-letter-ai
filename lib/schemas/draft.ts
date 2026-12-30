@@ -160,7 +160,7 @@ export const HumanizeReviewSchema = z.object({
   rawText: z.string(),
   fixes: z.array(
     z.object({
-      part: z.enum(["body", "subject"]),
+      part: z.enum(["body", "subject", "link"]),
       reason: z.enum(FIX_REASONS),
       problem: z.string(),
       before: z.string(),

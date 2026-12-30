@@ -1,31 +1,51 @@
 /**
- * Finds the body inside a full letter, which may have been edited by hand (plan.md Phase 5):
- * everything between the greeting paragraph and the last "You can see my work at" paragraph.
- * The greeting may be reworded ("Hello Jane,") but must start the letter.
+ * Finds the parts of a full letter, which may have been edited by hand (plan.md Phase 5). The
+ * greeting may be reworded ("Hello Jane,") but must start the letter. The link paragraph is the
+ * last one with the portfolio address, or with any other address if that one was changed. The
+ * body is everything between the two.
  */
-export type LetterParts = { head: string; body: string; tail: string };
+export type LetterParts = {
+  /** The greeting, up to the body. */
+  head: string;
+  body: string;
+  /** The empty line between the body and the link paragraph. */
+  gap: string;
+  /** The paragraph with the portfolio link. */
+  link: string;
+  /** Everything after it. */
+  tail: string;
+};
 
 const GREETING = /^\s*(?:hi|hello|hey|dear|greetings)\b[^\n]*\n[ \t]*\n\s*/i;
-const PORTFOLIO = /\s*\n[ \t]*\n[ \t]*you can see my work at\b/gi;
+const PARAGRAPH = /\S[\s\S]*?(?=\s*\n[ \t]*\n|\s*$)/g;
+const ANY_ADDRESS = /https?:\/\//i;
 
 /** Returns null when the structure was changed so much that the body can't be found. */
-export function splitLetter(fullText: string): LetterParts | null {
+export function splitLetter(fullText: string, portfolioUrl: string): LetterParts | null {
   const text = fullText.replace(/\r\n?/g, "\n");
   const greeting = GREETING.exec(text);
   if (!greeting) return null;
   const headEnd = greeting[0].length;
-  const portfolio = [...text.matchAll(PORTFOLIO)].at(-1);
-  if (!portfolio || portfolio.index < headEnd) return null;
-  const body = text.slice(headEnd, portfolio.index).trim();
+  const rest = text.slice(headEnd);
+  const paragraphs = [...rest.matchAll(PARAGRAPH)];
+  const link =
+    paragraphs.findLast((p) => p[0].includes(portfolioUrl.trim())) ??
+    paragraphs.findLast((p) => ANY_ADDRESS.test(p[0]));
+  if (!link) return null;
+  const body = rest.slice(0, link.index).trim();
   if (!body) return null;
-  return { head: text.slice(0, headEnd), body, tail: text.slice(portfolio.index) };
+  return {
+    head: text.slice(0, headEnd),
+    body,
+    gap: rest.slice(body.length, link.index),
+    link: link[0],
+    tail: rest.slice(link.index + link[0].length),
+  };
 }
 
 /** The body of a letter, or "" when it can't be found. */
-export const extractBody = (fullText: string) => splitLetter(fullText)?.body ?? "";
+export const extractBody = (fullText: string, portfolioUrl: string) =>
+  splitLetter(fullText, portfolioUrl)?.body ?? "";
 
-/** Puts a new body in place of the old one, keeping everything around it. */
-export function replaceBody(fullText: string, body: string): string | null {
-  const parts = splitLetter(fullText);
-  return parts ? `${parts.head}${body}${parts.tail}` : null;
-}
+export const joinLetter = ({ head, body, gap, link, tail }: LetterParts) =>
+  `${head}${body}${gap}${link}${tail}`;

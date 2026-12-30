@@ -159,7 +159,7 @@ export function ResultPanel(props: Props) {
 
   const canSwitch = Boolean(pair.original && pair.humanized);
   const offerHumanize = shown.kind !== "humanized" && !pair.humanized && humanize.status === "idle";
-  const bodyFound = splitLetter(editor.values.text) !== null;
+  const bodyFound = splitLetter(editor.values.text, draft.portfolioUrl) !== null;
 
   return (
     <ResultCard draft={draft}>
@@ -215,8 +215,8 @@ export function ResultPanel(props: Props) {
       />
       {offerHumanize && !bodyFound && (
         <p id="humanize-unavailable" className="text-xs text-muted-foreground">
-          Humanizing needs the greeting at the top and the “You can see my work at” line after the
-          body, so the app can find the body. Put them back to humanize this version.
+          Humanizing needs the greeting at the top and the paragraph with your portfolio link after
+          the body, so the app can find the body. Put them back to humanize this version.
         </p>
       )}
       <ExportButtons

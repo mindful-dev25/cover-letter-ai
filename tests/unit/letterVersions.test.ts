@@ -6,6 +6,7 @@ import {
   buildRestoredVersion,
   buildRevisedVersion,
   canUpdateInPlace,
+  claudesLinkLine,
   claudeWroteSubject,
   humanizePair,
   shownVersion,
@@ -56,7 +57,7 @@ describe("buildHumanizedVersion", () => {
     const version = buildHumanizedVersion(
       draft,
       generated,
-      "Human one. Human two.",
+      { body: "Human one. Human two.", linkLine: null },
       "doc-1",
       review,
       now,
@@ -77,6 +78,33 @@ describe("buildHumanizedVersion", () => {
   });
 });
 
+describe("the sentence with the link (FR-16)", () => {
+  const humanize = (source: DraftVersion, linkLine: string | null) =>
+    buildHumanizedVersion(draft, source, { body: "Human one.", linkLine }, "doc-1", review);
+  const typed = buildEditedVersion(draft, generated, {
+    subject: null,
+    fullText: generated.fullText.replace("You can see my work at", "Do visit"),
+  });
+
+  it("is replaced when the review wrote a new one, with the address put back in", () => {
+    expect(humanize(generated, "It goes on at {link}.").fullText).toBe(
+      "Hi Jane,\n\nHuman one.\n\nIt goes on at https://alex.example.com.\n\nThank you,\nAlex Example",
+    );
+    expect(humanize(typed, null).fullText).toContain("\n\nDo visit https://alex.example.com.\n\n");
+  });
+
+  it("is Claude's until the applicant changes it", () => {
+    expect(claudesLinkLine(draft, generated)).toBe("You can see my work at {link}.");
+    const edited = buildEditedVersion(draft, generated, {
+      subject: null,
+      fullText: generated.fullText.replace("Claude body one.", "My own words."),
+    });
+    expect(claudesLinkLine(withNewVersion(draft, edited), edited)).toMatch(/\{link\}/);
+    expect(claudesLinkLine(withNewVersion(draft, typed), typed)).toBeNull();
+    expect(claudesLinkLine(draft, { ...generated, fullText: "No letter" })).toBeNull();
+  });
+});
+
 describe("humanizePair (FR-26)", () => {
   it("has no humanized side before humanizing", () => {
     expect(humanizePair(draft)).toEqual({ original: generated, humanized: null });
@@ -86,7 +114,7 @@ describe("humanizePair (FR-26)", () => {
     const humanized = buildHumanizedVersion(
       draft,
       generated,
-      "Human one. Human two.",
+      { body: "Human one. Human two.", linkLine: null },
       "doc-1",
       review,
     );
@@ -107,7 +135,11 @@ describe("revised, edited and restored versions", () => {
     const revised = buildRevisedVersion(
       draft,
       generated,
-      { subject: "New subject", body: "Revised one. Revised two." },
+      {
+        subject: "New subject",
+        body: "Revised one. Revised two.",
+        linkLine: "More of it is at {link}.",
+      },
       "less formal",
     );
     expect(revised).toMatchObject({
@@ -116,7 +148,9 @@ describe("revised, edited and restored versions", () => {
       feedback: "less formal",
       sourceVersionId: generated.id,
     });
-    expect(revised.fullText).toContain("Hi Jane,\n\nRevised one. Revised two.\n\nYou can see");
+    expect(revised.fullText).toContain(
+      "Hi Jane,\n\nRevised one. Revised two.\n\nMore of it is at https://alex.example.com.\n\n",
+    );
   });
 
   it("keeps a manual edit as typed and finds its body (FR-32)", () => {
@@ -167,7 +201,12 @@ describe("canUpdateInPlace (autosave rule, plan.md §2.8)", () => {
   it("starts a new version otherwise", () => {
     expect(canUpdateInPlace(withEdit, null)).toBe(false);
     expect(canUpdateInPlace(withEdit, generated.id)).toBe(false);
-    const revised = buildRevisedVersion(draft, edited, { subject: "s", body: "a. b." }, "f");
+    const revised = buildRevisedVersion(
+      draft,
+      edited,
+      { subject: "s", body: "a. b.", linkLine: null },
+      "f",
+    );
     expect(canUpdateInPlace(withNewVersion(withEdit, revised), edited.id)).toBe(false);
     expect(canUpdateInPlace({ ...withEdit, currentVersionId: generated.id }, edited.id)).toBe(
       false,
@@ -181,7 +220,7 @@ describe("shownVersion", () => {
     const humanized = buildHumanizedVersion(
       draft,
       generated,
-      "Human one. Human two.",
+      { body: "Human one. Human two.", linkLine: null },
       "doc-1",
       review,
     );
@@ -199,10 +238,10 @@ describe("subject options (FR-62)", () => {
 
   it("stay with humanized and edited versions, and a corrected subject takes its place", () => {
     expect(edited("Two").subjectOptions).toEqual(["One", "Two"]);
-    expect(buildHumanizedVersion(email, base, "B.", "d", review).subjectOptions).toEqual([
-      "One",
-      "Two",
-    ]);
+    expect(
+      buildHumanizedVersion(email, base, { body: "B.", linkLine: null }, "d", review)
+        .subjectOptions,
+    ).toEqual(["One", "Two"]);
     expect(withSubject(base, "Won")).toMatchObject({
       subject: "Won",
       subjectOptions: ["Won", "Two"],
@@ -216,7 +255,12 @@ describe("subject options (FR-62)", () => {
     const typed = withNewVersion(email, edited("Hello", `${base.fullText} PS`));
     expect(claudeWroteSubject(typed, typed.versions[1]!)).toBe(false);
     expect(applicantAddedFacts(typed)).toBe(true);
-    const revised = buildRevisedVersion(email, base, { subject: "One", body: "B." }, "Shorter");
+    const revised = buildRevisedVersion(
+      email,
+      base,
+      { subject: "One", body: "B.", linkLine: null },
+      "Shorter",
+    );
     expect(applicantAddedFacts(withNewVersion(email, revised))).toBe(true);
   });
 });

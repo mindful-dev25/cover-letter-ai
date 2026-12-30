@@ -29,7 +29,14 @@ const OUT_DIR = ".data/quality";
 const AT_ONCE = 16;
 
 type Letter = Awaited<ReturnType<typeof generateLetter>>;
-type Stage = { subject: string | null; body: string; judgement?: Judgement; aiScore?: number };
+type Stage = {
+  subject: string | null;
+  body: string;
+  /** The sentence with the portfolio link; missing in runs from before Claude wrote it. */
+  linkLine?: string | null;
+  judgement?: Judgement;
+  aiScore?: number;
+};
 type CaseResult = {
   id: string;
   letter: Letter;
@@ -114,7 +121,8 @@ async function runCase(
     [letter, costs.generate] = await measured(() => generateLetter({ model, effort, ...c }));
     seconds.generate = costs.generate.seconds;
   }
-  const claude: Stage = { subject: letter.subject, body: letter.body };
+  const { linkLine } = letter;
+  const claude: Stage = { subject: letter.subject, body: letter.body, linkLine };
   if (draftsOnly) {
     if (score) claude.judgement = await judge(c, claude);
     return {
@@ -146,7 +154,7 @@ async function runCase(
 
   let fixes: HumanizeReview["fixes"] = [];
   let reviewError: string | null = null;
-  let final: Stage = { subject: letter.subject, body: letter.body };
+  let final: Stage = { ...claude };
   try {
     const [review, cost] = await measured(() =>
       reviewHumanized({
@@ -163,6 +171,7 @@ async function runCase(
           },
         ],
         subject: letter.subject,
+        linkLine,
         trustOriginal: false,
       }),
     );
@@ -170,8 +179,8 @@ async function runCase(
     seconds.review = cost.seconds;
     const body = review.texts[0]!;
     if (body.ok) {
-      fixes = [...body.fixes, ...review.subject.fixes];
-      final = { subject: review.subject.text, body: body.text };
+      fixes = [...body.fixes, ...review.linkLine.fixes, ...review.subject.fixes];
+      final = { subject: review.subject.text, body: body.text, linkLine: review.linkLine.text };
     } else reviewError = body.why;
   } catch (error) {
     reviewError = error instanceof Error ? error.message : String(error);
@@ -311,7 +320,7 @@ function report(run: Run): string {
       const problems = (j?.problems ?? [])
         .map((p) => `  - ${p.serious ? "**serious** " : ""}"${p.quote}": ${p.why}`)
         .join("\n");
-      return `**${name}**${scores}\n\n${s.subject ? `Subject: ${s.subject}\n\n` : ""}${s.body}\n\n${problems}`;
+      return `**${name}**${scores}\n\n${s.subject ? `Subject: ${s.subject}\n\n` : ""}${s.body}\n\n${s.linkLine ? `${s.linkLine}\n\n` : ""}${problems}`;
     });
     const fixes = r.fixes
       .map((f) => `  - [${f.part}, ${f.reason}] ${f.problem}: "${f.before}" -> "${f.after}"`)

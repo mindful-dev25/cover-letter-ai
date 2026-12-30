@@ -30,7 +30,7 @@ const FIELDS: Array<{
   {
     key: "portfolioUrl",
     label: "Portfolio URL",
-    hint: "Added to every letter: “You can see my work at …”.",
+    hint: "Added to every letter, in a sentence that follows from the rest.",
     type: "url",
     autoComplete: "url",
   },

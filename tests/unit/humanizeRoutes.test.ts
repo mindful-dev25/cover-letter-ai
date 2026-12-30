@@ -34,13 +34,17 @@ vi.mock("@/lib/claude/client", () => ({
   getClaudeClient: () => ({ beta: { messages: { create } } }),
 }));
 /** Claude's review: sentences are fine unless they get a new text here (FR-59). */
-const reviewReply = (replacements: Record<number, string> = {}, subject = "") => {
+const reviewReply = (replacements: Record<number, string> = {}, subject = "", link = "") => {
   const verdict = (replacement?: string) =>
     replacement === undefined
       ? { verdict: "fine", problem: "", replacement: "" }
       : { verdict: "wrong_fact", problem: "React is a library", replacement };
   const sentences = [1, 2].map((n) => ({ n, ...verdict(replacements[n]) }));
-  const output = { sentences, subject: verdict(subject || undefined) };
+  const output = {
+    sentences,
+    link_line: verdict(link || undefined),
+    subject: verdict(subject || undefined),
+  };
   return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(output) }] };
 };
 vi.mock("next/server", async (original) => ({
@@ -325,6 +329,29 @@ describe("POST /api/humanize/:docId/review", () => {
     const second = await (await review("doc-2", draft.id, typed.id)).json();
     expect(second.draft.versions.at(-1).subject).toBe("Hi!");
     expect(reviewMessage()).not.toContain("<subject>");
+  });
+
+  it("makes Claude's sentence with the link fit, but leaves the applicant's alone (FR-16)", async () => {
+    const typed = {
+      ...generated,
+      id: crypto.randomUUID(),
+      kind: "edited" as const,
+      fullText: generated.fullText.replace("You can see my work at", "Do visit"),
+    };
+    await createDraftRepo().save({ ...draft, versions: [generated, typed] });
+    getDocument.mockResolvedValue({ output: RAW });
+    create.mockResolvedValue(reviewReply({}, "", "There's more before we talk at {link}."));
+    const first = (await (await review()).json()).draft.versions.at(-1);
+    expect(reviewMessage()).toContain("<link_line>You can see my work at {link}.</link_line>");
+    expect(first.fullText).toContain(
+      "faster.\n\nThere's more before we talk at https://alex.example.com.\n\nSincerely,",
+    );
+    expect(first.review.fixes).toMatchObject([{ part: "link" }]);
+
+    create.mockClear();
+    const second = (await (await review("doc-2", draft.id, typed.id)).json()).draft.versions.at(-1);
+    expect(reviewMessage()).not.toContain("<link_line>");
+    expect(second.fullText).toContain("\n\nDo visit https://alex.example.com.\n\nSincerely,");
   });
 
   it("saves nothing when the review fails, and can be repeated without humanizing again", async () => {

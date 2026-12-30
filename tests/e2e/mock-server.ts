@@ -48,6 +48,7 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
         ]
       : [],
     body: prompt.includes("<feedback>") ? REVISED_BODY : BODY,
+    portfolio_line: "If you'd like to see more of my work before we talk, it's at {link}.",
     company: "Acme",
     role: "Senior Frontend Engineer",
     contact_name: contact,

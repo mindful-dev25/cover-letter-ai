@@ -94,6 +94,7 @@ export const POST = withErrors(async (request: Request) => {
           contactName: letter.contactName,
           applicantName: resume.applicantName,
           portfolioUrl: resume.portfolioUrl,
+          linkLine: letter.linkLine,
         }),
         feedback: null,
         undetectableDocumentId: null,

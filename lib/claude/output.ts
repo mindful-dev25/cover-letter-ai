@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { QUESTION_LIMITS, type OutputType } from "@/lib/schemas/draft";
+import { LINK } from "@/lib/letter/templates";
 import { countWords } from "@/lib/text/limits";
 import { unknownFacts } from "@/lib/text/facts";
 import { splitSentences } from "@/lib/text/sentences";
@@ -31,6 +32,10 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
       description: "One or two passages that prove it, copied word for word from the resume.",
     },
     body: { type: "string", description: "The 3 sentence body only." },
+    portfolio_line: {
+      type: "string",
+      description: `One sentence that follows the body and holds ${LINK} once.`,
+    },
     subject: { type: "string", description: "Email subject line; empty for cover letters." },
     other_subjects: {
       type: "array",
@@ -55,6 +60,7 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
     "opening_words",
     "evidence",
     "body",
+    "portfolio_line",
     "subject",
     "other_subjects",
     "company",
@@ -76,6 +82,7 @@ export const ClaudeLetterSchema = z.object({
   other_subjects: z.array(z.string()).default([]),
   opening_words: z.string().default(""),
   evidence: z.array(z.string()).default([]),
+  portfolio_line: z.string().optional(),
 });
 /** Input type, so callers and tests may leave the fields with a default out. */
 export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
@@ -162,6 +169,28 @@ export function findOutputProblems(output: ClaudeLetter, outputType: OutputType)
   return problems;
 }
 
+const MAX_LINK_LINE_WORDS = 25;
+
+/** What is wrong with a sentence for the portfolio link (FR-16), or null when it can be used. */
+export function linkLineProblem(line: string): string | null {
+  const around = line.split(LINK);
+  if (around.length !== 2) return `it must hold ${LINK} exactly once`;
+  const words = around.join(" ");
+  if (containsUrl(words)) return `it must not hold a web address, only ${LINK}`;
+  if (/[[\]{}<>\n]/.test(words)) return "it must be plain text";
+  if (words.includes("—")) return "it has an em dash";
+  if (countSentences(line) !== 1) return "it must be one sentence";
+  if (countWords(line) > MAX_LINK_LINE_WORDS) return "it is too long";
+  return null;
+}
+
+/** The sentence for the link, tidied, or null when it can't be used. */
+export function cleanLinkLine(line: string | undefined): string | null {
+  const text = (line ?? "").trim().replace(/\s+/g, " ");
+  if (!text || linkLineProblem(text)) return null;
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 /** What a letter is written from, to compare it with. */
 export type LetterSources = {
   resumeText: string | null;
@@ -204,9 +233,12 @@ export function findOutputFlaws(output: ClaudeLetter, sources: LetterSources): s
     flaws.push(`the job description says to start with "${opening}", but the body doesn't`);
   }
   if (output.body.includes("—")) flaws.push("the body has an em dash");
+  const link = output.portfolio_line?.trim();
+  const linkProblem = link === undefined ? null : linkLineProblem(link);
+  if (linkProblem) flaws.push(`"portfolio_line" can't be used: ${linkProblem}`);
   if (!resumeText) return flaws;
   const known = [resumeText, jobDescription, other];
-  const unknown = unknownFacts(`${output.subject}\n${output.body}`, known);
+  const unknown = unknownFacts(`${output.subject}\n${output.body}\n${link ?? ""}`, known);
   if (unknown.length > 0) {
     flaws.push(`${unknown.join(", ")} is in neither the resume nor the job description`);
   }
@@ -239,6 +271,7 @@ export function normalizeOutput(
       .trim()
       .replace(/[ \t]+/g, " ")
       .replace(/\s*\n\s*/g, " "),
+    linkLine: cleanLinkLine(output.portfolio_line),
     company: clean(output.company),
     role: clean(output.role),
     contactName: clean(output.contact_name),
