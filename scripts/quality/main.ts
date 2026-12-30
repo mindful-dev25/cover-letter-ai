@@ -148,8 +148,10 @@ async function runCase(
     raw: { subject: letter.subject, body: raw } as Stage,
     final,
   };
+  // Texts taken from an earlier run keep their scores.
+  stages.claude.aiScore = earlier?.stages.claude.aiScore;
+  stages.raw.aiScore = earlier?.stages.raw?.aiScore;
   if (score) {
-    // Texts taken from an earlier run keep their scores.
     stages.claude.judgement = earlier?.stages.claude.judgement;
     stages.raw.judgement = earlier?.stages.raw?.judgement;
     await Promise.all(

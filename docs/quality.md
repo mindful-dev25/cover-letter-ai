@@ -13,7 +13,7 @@ It calls the real APIs with the keys in `.env`, so it costs a little: about 60 U
 - **AI detector:** `--detect` runs Undetectable's own detector on every text, for about 6 credits each. It is meant for 200 words or more and a body has about 60, so look at how many texts it flags, not at one score.
 - **Results:** `.data/quality/<label>.md`, not committed, since they can hold a real resume.
 
-The scores come from one reading by a model, so treat a difference under about 0.3 as noise and read the texts too.
+The scores come from one reading by a model, so treat a difference under about 0.35 as noise and read the texts too.
 
 ## Results
 
@@ -47,19 +47,28 @@ The same drafts and Undetectable texts as in the baseline, so only the last step
 - 29% of the wording is shared with Claude's draft (34% with the old check, 6% straight from Undetectable). The first version of the review shared 54%: it put Claude's sentences back, so it now has to start from Undetectable's sentence.
 - Few of Undetectable's sentences survive untouched (18%), because most of them had something wrong. Settings that garble less are step 4.
 
-### 3. Better first drafts, 2026-12-30: final wording not measured
+### 3. Better first drafts, 2026-12-30
 
-Claude's drafts only, every job written twice (16 texts), without humanizing.
+Claude's drafts only, all eight jobs written twice (16 texts), without humanizing.
 
 | Text                            | Clarity | Accuracy | Fit  | Natural | Serious problems | Words |
 | ------------------------------- | ------- | -------- | ---- | ------- | ---------------- | ----- |
 | Old prompt                      | 4.19    | 4.25     | 3.25 | 4.06    | 10               | 59    |
 | New prompt, first version       | 4.13    | 4.31     | 3.31 | 4.00    | 9                | 63    |
-| New prompt, as it is in the app | -       | -        | -    | -       | -                | -     |
+| New prompt, as it is in the app | 4.31    | 4.31     | 3.50 | 4.13    | 6                | 59    |
 
-- The scores can't tell the first version from the old prompt: every difference is within the noise.
-- Read side by side, the first version chose more relevant evidence (a required licence, the email a job asked about), but packed too much into a sentence and repeated phrases from the prompt. The version in the app limits a sentence to 25 words and drops those phrases.
-- That version hasn't been tried with real drafts, because the Claude API account ran out of credits. To measure it: `npm run quality -- 3b-prompt --local --drafts-only --times 2 --versus 3-old-prompt`.
+The scores are close to the noise, so the new and the old drafts were also compared side by side, without saying which was which:
+
+| Question                                               | New better | Old better | Same |
+| ------------------------------------------------------ | ---------- | ---------- | ---- |
+| Easier to follow on first reading                      | 12         | 0          | 4    |
+| Better shows the applicant can do this job, truthfully | 11         | 1          | 4    |
+| Sounds more like a capable person wrote it             | 9          | 4          | 3    |
+| Which applicant would you rather call                  | 13         | 1          | 2    |
+
+- The new drafts use evidence the job asks for (a required licence, the email a job asked about) and end on something the applicant would do, instead of a comparison such as "a close cousin of that".
+- Every required opening and subject format was followed.
+- Still weak: 14 of 16 drafts end with "I'd enjoy", 9 of 48 sentences are longer than the 25 words asked for, and the serious problems left are mostly missing evidence, which three sentences can't always hold.
 
 ### 4. Humanizer settings, 2026-12-30
 
@@ -86,5 +95,34 @@ The detector also showed something the scores don't: Claude's corrections bring 
 | Final, with the review    | 4 of 6       | 55               |
 
 - The review and the old check don't differ clearly here. With two or three sentences of a three-sentence body rewritten, much of the text is Claude's again.
-- The new default should leave the review less to rewrite. That is a guess until it is measured with Claude: `npm run quality -- 4-final --detect --versus 2-review`.
 - Claude's effort (medium or low) and model (Opus 5.6) haven't been tested, so they are unchanged.
+
+### 5. Everything together, 2026-12-30
+
+First only the humanizer setting: the same six Claude drafts, humanized with the old and the new default, then reviewed.
+
+| After the review        | Clarity | Accuracy | Fit  | Natural | Serious problems | Undetectable's sentences kept | Taken for AI |
+| ----------------------- | ------- | -------- | ---- | ------- | ---------------- | ----------------------------- | ------------ |
+| Stealth, Balanced (old) | 4.00    | 4.00     | 2.67 | 3.33    | 6                | 19%                           | 4 of 6       |
+| Basic, Quality (new)    | 3.67    | 4.17     | 3.00 | 3.67    | 5                | 47%                           | 4 of 6       |
+
+- Straight from Undetectable, the new default is better on every score except fit, which is the same (clarity 3.00 instead of 2.33, 13 serious problems instead of 18), so the review leaves more than twice as many sentences alone.
+- After the review the two are about equally good: the new one was preferred 4 times, the old one 2 times.
+- It did not help against the detector, as we had hoped in step 4.
+
+Then the whole app as it is now, with new drafts, against step 2. All eight jobs:
+
+| Text               | Clarity | Accuracy | Fit  | Natural | Serious problems | Words | Taken for AI   |
+| ------------------ | ------- | -------- | ---- | ------- | ---------------- | ----- | -------------- |
+| Claude's draft     | 4.13    | 4.50     | 3.25 | 4.00    | 2                | 61    | 6 of 8         |
+| After Undetectable | 3.38    | 3.88     | 2.63 | 3.25    | 9                | 72    | 0 of 8         |
+| Final              | 3.88    | 4.38     | 3.25 | 3.88    | 5                | 63    | 6 of 8         |
+| Final in step 2    | 4.13    | 4.13     | 2.75 | 3.38    | 7                | 61    | not run on all |
+
+- Side by side, the new final text was preferred 6 times and the old one 2 times. It fits the job better and reads more naturally; clarity is no better.
+- Humanizing still costs a little quality: the final text is close to Claude's draft, not better.
+- **The final text is mostly taken for AI again** (on the six made-up jobs 4 of 6, as in step 2). Undetectable's text passes, the reviewed one doesn't.
+- 10 of the 17 corrected sentences were rewritten only because the text was over 60 words: Undetectable makes a text about 18% longer, and Claude's draft already uses the whole limit. Allowing humanized texts a few words more, or cutting in the draft instead, would leave more of its sentences alone. Not tried yet.
+- Times: 6 s for the draft, 7 s for humanizing and 6 s for the review on average.
+
+The same drafts scored twice differed by up to 0.33, so read smaller differences as equal.
