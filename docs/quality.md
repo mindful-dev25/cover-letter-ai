@@ -2,7 +2,7 @@
 
 `npm run quality -- <label>` runs the app's real pipeline (Claude, then Undetectable AI, then Claude's review) for a set of jobs and scores the text after each step. Use it before and after changing a prompt, model or humanizer setting.
 
-It calls the real APIs with the keys in `.env`, so it costs a little: about 60 Undetectable AI credits per job, plus Claude tokens. `--reuse <label>` takes the drafts and humanized texts of an earlier run, so only the review runs again and no Undetectable AI credits are used. Run it without a label to see all options.
+It calls the real APIs with the keys in `.env`, so it costs a little: about 90 Undetectable AI credits per job (one per word), plus Claude tokens. `--reuse <label>` takes the drafts and humanized texts of an earlier run, so only the review runs again and no Undetectable AI credits are used. Run it without a label to see all options.
 
 - **Jobs:** six made-up ones in `scripts/quality/cases.ts`, each with something that has gone wrong before. `--local` adds the jobs of drafts saved in `.data/` on your computer.
 - **Scores:** Claude reads each text as a hiring manager and gives 1 to 5 for clarity (makes sense on first reading), accuracy (true to the resume and job), fit (speaks to this job and follows its instructions) and natural (reads like a person wrote it). It also lists problems; serious ones could cost the interview.
@@ -11,7 +11,7 @@ It calls the real APIs with the keys in `.env`, so it costs a little: about 60 U
 - **Claude's settings:** `--model` and `--effort` choose what writes and reviews. `--judge` chooses who compares for `--versus`. `--max-words` tries another length limit for the humanized text. Time and cost per draft and review are in the summary.
 - **Drafts only:** `--drafts-only --times 2` writes every draft twice and doesn't humanize, for changes to the first prompt.
 - **Humanizer settings:** `--drafts <label>` takes only the Claude drafts of an earlier run and humanizes them again, with `--strength` and `--humanizer` to choose the setting. Adding `--no-review --no-judge` needs no Claude at all: it writes Undetectable's texts and counts the numbers and technical names it lost or made up.
-- **AI detector:** `--detect` runs Undetectable's own detector on every text, for about 6 credits each. It is meant for 200 words or more and a body has about 60, so look at how many texts it flags, not at one score.
+- **AI detector:** `--detect` runs Undetectable's own detector on every text, for about 9 credits each. It is meant for 200 words or more and a body has about 90, so look at how many texts it flags, not at one score.
 - **Results:** `.data/quality/<label>.md`, not committed, since they can hold a real resume.
 
 The scores come from one reading by a model, so treat a difference under about 0.35 as noise and read the texts too.
@@ -191,3 +191,19 @@ Opus 5.6 with medium effort, the eight jobs, read by hand. It cost about $1.50 o
 - **After humanizing:** eight humanized texts of step 5, reviewed with the old fixed line and with a good new one. The review rewrote the old line 8 of 8 times and left the new one alone 8 of 8 times.
 - **Revisions:** three, one each. The line stayed when the feedback was about something else, also one in the applicant's own words, and when the feedback asked to remove the link.
 - The lines are alike from letter to letter. That is fine, since each goes to a different employer.
+
+### 9. A longer letter that says why, 2026-12-30
+
+**Result: 4 or 5 sentences instead of 3, about 80 words and 100 at most.** The user asked for letters and emails that say why the applicant is excited about this position, why their experience matches it and what impact they can make. Three sentences had no room for that.
+
+Opus 5.6 with medium effort, the eight jobs, read by hand and not scored. It cost about $1 of Claude and no Undetectable AI credits. Before the body, Claude now also notes the impact and what about the job would excite this applicant (`impact` and `draw`).
+
+| Version                                | Words, average | Seconds, average (slowest) | Cost per draft | Second attempts |
+| -------------------------------------- | -------------- | -------------------------- | -------------- | --------------- |
+| Aiming for 85 words                    | 95             | 14 (28)                    | 5.0 cents      | 0 of 8          |
+| Aiming for 80 words, past work limited | 91             | 12 (23)                    | 4.4 cents      | 0 of 8          |
+
+- **First version:** two of the eight drafts listed three achievements in a row, which left little room for the job. Past work may now take two sentences at most.
+- **Second version, in use:** every draft says what the applicant would do for the company and why this job excites them, such as "What excites me most is hearing how people are doing once they're home, because in the ICU my part ends before then." None uses the stock phrases ("a perfect match", "make an impact").
+- **Revisions:** three, one each. A 3-sentence letter from before gained only the sentence the feedback asked for, "make it shorter" gave 3 sentences, and "sound more excited" added no made-up facts.
+- **Not measured:** humanizing the longer letters, which costs about half again as many credits per letter as before, and whether the detector judges them differently.

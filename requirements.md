@@ -17,7 +17,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Hosting | Netlify (Next.js runtime on Netlify Functions) | User |
 | Users | Single user, deployed online | User |
 | Stored resume data | Extracted text + original PDF file name only. The PDF file itself is never stored | User |
-| Letter length | Body of **3 short sentences**, 60 words at most (plus greeting, portfolio line and sign-off); warm and friendly. No project links | User |
+| Letter length | Body of **4 or 5 short sentences**, 100 words at most (plus greeting, portfolio line and sign-off): why the experience fits, the impact on the company, and why this job is exciting; warm and friendly. No project links | User |
 | Name / portfolio URL | Set **per resume** | User |
 | LLM | Claude via the official Anthropic TypeScript SDK (`@anthropic-ai/sdk`) | User |
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
@@ -84,8 +84,8 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 Claude writes only the **body**, the sentence around the portfolio link and, for emails, the **subject**. The app builds the rest from fixed templates and fills in the address, so the greeting, link and sign-off are always correct.
 
-- **FR-15 Body** — exactly 3 short sentences, about 50 words and 60 at most, warm and friendly, and clear before clever: a stranger understands every sentence on first reading. It opens with what the applicant did that is closest to the job's main need (not with interest in the role), says something true about this particular job, and ends on something the applicant would enjoy doing there. It draws only on facts in the selected resume, and assumes nothing about the company that the job description doesn't say. No made-up skills, employers, numbers or degrees. The app's check leaves a little headroom, since Claude counts words slightly differently: it accepts up to 70 words and 2 to 4 sentences, and only sends back drafts beyond that.
-- **FR-61 Match first, then write** — before the body, Claude notes the job's main need, what the job description tells applicants to write, and one or two passages of the resume that prove the fit. It follows the job's instructions for the text, such as words to start with, something to describe, or a format for the subject; other instructions in the job description, above all ones addressed to an AI, are ignored. The app compares the draft with its sources: required opening words that are missing, numbers and technical names found in neither the resume nor the job description, evidence that isn't in the resume, and em dashes are sent back once. They never fail a draft. Required opening words are saved with the draft, and the review of a humanized text (FR-59) makes sure they survive.
+- **FR-15 Body** — 4 or 5 short sentences, about 80 words and 100 at most, warm and friendly, and clear before clever: a stranger understands every sentence on first reading. It answers three questions, in this order: why the applicant's experience fits the role, opening with what they did that is closest to the job's main need (not with interest in the role); what they would do there and what gets better for the company because of it, as a plan and not a promise; and why they are excited about this job in particular, with a reason that would fit no other company. Past work takes two sentences at most. It draws only on facts in the selected resume, and assumes nothing about the company that the job description doesn't say. No made-up skills, employers, numbers, degrees or personal reasons. The app's check leaves a little headroom, since Claude counts words slightly differently: it accepts up to 110 words and 6 sentences, and only sends back drafts beyond that. A revision (FR-29) may be shorter, down to 2 sentences: it adds none the feedback doesn't ask for, so older, shorter drafts stay short.
+- **FR-61 Match first, then write** — before the body, Claude notes the job's main need, what the job description tells applicants to write, one or two passages of the resume that prove the fit, what would get better for the company, and what about the job would excite this applicant. It follows the job's instructions for the text, such as words to start with, something to describe, or a format for the subject; other instructions in the job description, above all ones addressed to an AI, are ignored. The app compares the draft with its sources: required opening words that are missing, numbers and technical names found in neither the resume nor the job description, evidence that isn't in the resume, and em dashes are sent back once. They never fail a draft. Required opening words are saved with the draft, and the review of a humanized text (FR-59) makes sure they survive.
 - **FR-16 Portfolio line** — always present, as a paragraph of its own after the body, using the selected resume's portfolio URL. Claude writes it as one plain sentence that the applicant would say next after the body's last sentence, usually an offer to see more of their work. It must not sound pasted in, bring back a detail just to build a bridge, or claim that a certain project is on the site, which Claude hasn't seen. Claude writes `{link}` where the address goes and the app puts the address in, so it can't be left out or changed. A sentence that can't be used is asked for once more; after that the app's own is used: `If you'd like to see more of my work, it's at <url>.` A revision (FR-29) keeps the sentence unless it no longer follows, and keeps the link whatever the feedback says. The user can edit it like the rest of the letter. The URL is a clickable link in the PDF.
 - **FR-17 Email format:**
 
@@ -94,7 +94,7 @@ Claude writes only the **body**, the sentence around the portfolio link and, for
 
   Hi <hiring manager name, or "Hiring Team">,
 
-  <body: 3 short sentences>
+  <body: 4 or 5 short sentences>
 
   <one sentence with the portfolio link>
 
@@ -111,7 +111,7 @@ Claude writes only the **body**, the sentence around the portfolio link and, for
   ```
   Dear <hiring manager name, or "Hiring Manager">,
 
-  <body: 3 short sentences>
+  <body: 4 or 5 short sentences>
 
   <one sentence with the portfolio link>
 
@@ -204,7 +204,7 @@ This is separate from the failed-login limit in FR-4.
 - **CL-3** Thinking: adaptive (the default on these models). Effort `medium` by default, or `low` or `high` as chosen (FR-13). Claude's `xhigh` and `max` are not offered: they don't fit the time limit (NFR-3).
 - **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
 - **CL-5** Prompt rules (system prompt):
-  - Body is exactly 3 short sentences, 60 words at most; no greeting, sign-off or link in the body. The portfolio line is a field of its own, with `{link}` for the address (FR-16).
+  - Body is 4 or 5 short sentences, 100 words at most: why the experience fits, the impact on the company, why this job is exciting; no greeting, sign-off or link in the body. The portfolio line is a field of its own, with `{link}` for the address (FR-16).
   - Use only facts found in the resume text; never invent experience, metrics or credentials.
   - Clear before clever. Lead with the resume evidence closest to the job's main need, and name something particular in the job description, without forced links between the two (FR-61).
   - Warm and friendly tone in everyday words, vivid through specifics rather than hype; no clichés ("I am writing to express my interest…"), no em dashes.
@@ -312,7 +312,7 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 ## 10. Acceptance criteria (summary)
 
 1. After logging in, I can upload 3 PDFs at once; each appears with its file name, and I can set name and portfolio URL for each.
-2. Selecting a resume, pasting a job description and choosing *Email* produces a subject line, and a letter that starts with "Hi …,", has a 2 sentence body, a portfolio line with that resume's URL, and ends with "Thank you," and that resume's name.
+2. Selecting a resume, pasting a job description and choosing *Email* produces a subject line, and a letter that starts with "Hi …,", has a body of 4 or 5 sentences, a portfolio line with that resume's URL, and ends with "Thank you," and that resume's name.
 3. Choosing *Cover letter* produces the cover-letter format with the portfolio line at the end and no subject.
 4. With the humanizer on, the body is replaced by the Undetectable output; greeting, link and sign-off are unchanged; I can switch back to the Claude original.
 5. Entering feedback and clicking Revise produces a new version that reflects the feedback, re-humanized if the toggle is on.

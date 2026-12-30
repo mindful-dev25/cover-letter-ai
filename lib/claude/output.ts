@@ -7,7 +7,8 @@ import { splitSentences } from "@/lib/text/sentences";
 
 /**
  * JSON schema for `output_config.format` (FR-19, FR-20, CL-4). Claude fills the fields in this
- * order, so it settles what the job needs and what proves it before it writes a word (FR-61).
+ * order, so it settles what the job needs, what proves it, what the applicant would change and why
+ * they want this job before it writes a word (FR-61).
  */
 export const LETTER_OUTPUT_JSON_SCHEMA = {
   type: "object",
@@ -31,7 +32,16 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
       items: { type: "string" },
       description: "One or two passages that prove it, copied word for word from the resume.",
     },
-    body: { type: "string", description: "The 3 sentence body only." },
+    impact: {
+      type: "string",
+      description: "What would get better for the company with this applicant, in one sentence.",
+    },
+    draw: {
+      type: "string",
+      description:
+        "What about this job would excite this applicant most, and what in the resume shows it.",
+    },
+    body: { type: "string", description: "The body only." },
     portfolio_line: {
       type: "string",
       description: `One sentence that follows the body and holds ${LINK} once.`,
@@ -59,6 +69,8 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
     "instructions",
     "opening_words",
     "evidence",
+    "impact",
+    "draw",
     "body",
     "portfolio_line",
     "subject",
@@ -93,8 +105,8 @@ export const TARGET_SUBJECT_CHARS = 60;
 /** Subjects to choose from, the one Claude prefers included (FR-62). */
 export const MAX_SUBJECT_OPTIONS = 3;
 /** The length Claude aims for, and the most it is asked to write (FR-15). */
-export const TARGET_BODY_WORDS = 50;
-export const MAX_BODY_WORDS = 60;
+export const TARGET_BODY_WORDS = 80;
+export const MAX_BODY_WORDS = 100;
 /**
  * The most words a letter's humanized body may have. One the applicant or Claude made longer may
  * stay that long.
@@ -102,17 +114,18 @@ export const MAX_BODY_WORDS = 60;
 export const humanizedMaxWords = (sent: string, most = MAX_BODY_WORDS): number =>
   Math.max(most, countWords(sent));
 /** The sentences Claude is asked to write (FR-15). */
-export const BODY_SENTENCES = 3;
+export const BODY_SENTENCES = "4 or 5";
 /**
  * What the check accepts, a little beyond what Claude is asked for. Claude counts words a bit
  * differently ("40%", "React-based", "Brightpath Labs'") and sometimes ends a few words over; a
  * draft that is 2 words long or one sentence off is fine, and failing it showed an error instead.
- * Only drafts clearly off are sent back to Claude.
+ * Only drafts clearly off are sent back to Claude. The fewest sentences are for revisions: the
+ * applicant can ask for a shorter letter, and older drafts have 3.
  */
 export const BODY_LIMITS = {
   maxWords: MAX_BODY_WORDS + 10,
-  minSentences: BODY_SENTENCES - 1,
-  maxSentences: BODY_SENTENCES + 1,
+  minSentences: 2,
+  maxSentences: 6,
 } as const;
 
 export { countWords } from "@/lib/text/limits";

@@ -4,7 +4,7 @@ import { getUndetectableApiKey } from "@/lib/config";
 /**
  * Undetectable's own AI detector: https://help.undetectable.ai/en/article/detector-api-1cf74il/
  * It costs a tenth of humanizing the same text. It recommends 200 words, and a letter's body has
- * about 60, so one score says little; compare the averages of several jobs.
+ * about 90, so one score says little; compare the averages of several jobs.
  */
 const BASE_URL = "https://ai-detect.undetectable.ai";
 

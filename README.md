@@ -76,7 +76,7 @@ Open **Generator** (the home page).
    - **Undetectable**: the strongest rewrite, a little slower.
 6. Click **Generate**. Claude writes the draft in about 15 seconds with medium effort; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. Rewritten sentences can read more like AI text to a detector again. If a text can't be saved, the Claude draft stays and a note says why.
 
-The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. After the body comes one sentence with your portfolio link. Claude writes it to follow from the last thing the letter says, and the app fills in the exact address. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model, effort and humanizer choices are remembered for next time.
+The body is short: 4 or 5 warm, friendly sentences (100 words at most). It says why your experience fits the role, what you would make better at the company, and why you're excited about this job in particular. Claude first works out what the job mainly needs, which part of your resume proves you can do it, and what about the job would appeal to someone with your background. For a shorter letter, ask for it in the feedback box. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. After the body comes one sentence with your portfolio link. Claude writes it to follow from the last thing the letter says, and the app fills in the exact address. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model, effort and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 
@@ -240,7 +240,7 @@ Do this after the first deploy and after big changes. It spends a little Claude 
 2. **Timings (NFR-4).** In the browser's developer tools (**Network** tab), the `generate` request should take about 15 seconds or less, and humanizing (the `humanize` request, the `humanize/…` checks every 5 seconds and the `review` at the end) usually under 60 seconds. Try a few drafts, as the first request after a quiet period is slower.
 3. **Acceptance criteria** ([requirements.md §10](requirements.md#10-acceptance-criteria-summary)) on the live site:
    - upload 3 PDFs at once and set each one's name and portfolio URL;
-   - an email: subject, "Hi …,", 3 short sentences, the portfolio line, "Thank you," and the name;
+   - an email: subject, "Hi …,", 4 or 5 short sentences, the portfolio line, "Thank you," and the name;
    - a cover letter: no subject, the portfolio line at the end;
    - humanizing changes only the body, and the Claude original is one click away;
    - feedback makes a new version (humanized again when the switch is on);

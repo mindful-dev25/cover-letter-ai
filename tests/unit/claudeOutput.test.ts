@@ -35,31 +35,35 @@ describe("countSentences", () => {
 });
 
 describe("findOutputProblems", () => {
-  it("accepts a short 3 sentence body", () => {
+  it("accepts a short body", () => {
     expect(findOutputProblems(output(three), "email")).toEqual([]);
     expect(findOutputProblems(output(three), "cover_letter")).toEqual([]);
   });
 
   it("rejects a body well over the word limit (FR-15)", () => {
-    const long = `I ${"really ".repeat(35)}loved it. And ${"very ".repeat(35)}much so. Truly.`;
+    const long = `I ${"really ".repeat(60)}loved it. And ${"very ".repeat(60)}much so. Truly.`;
     expect(countWords(long)).toBeGreaterThan(BODY_LIMITS.maxWords);
     expect(findOutputProblems(output(long), "email")).toContainEqual(
-      expect.stringMatching(new RegExp(`${MAX_BODY_WORDS} words at most, but it has 77`)),
+      expect.stringMatching(new RegExp(`${MAX_BODY_WORDS} words at most, but it has 127`)),
     );
   });
 
   it("accepts a body a few words over, or a sentence off, rather than failing the draft", () => {
-    // 62 words: the draft that failed in production.
-    const near = `I ${"really ".repeat(27)}loved it. And ${"very ".repeat(28)}much so. Truly.`;
-    expect(countWords(near)).toBe(62);
+    const near = `I ${"really ".repeat(47)}loved it. And ${"very ".repeat(48)}much so. Truly.`;
+    expect(countWords(near)).toBe(MAX_BODY_WORDS + 2);
     expect(findOutputProblems(output(near), "email")).toEqual([]);
+    expect(findOutputProblems(output(`${three} Four. Five. Six.`), "email")).toEqual([]);
+  });
+
+  it("accepts a letter the applicant asked to have shortened", () => {
     expect(findOutputProblems(output("I shipped it. I'd love to help."), "email")).toEqual([]);
-    expect(findOutputProblems(output(`${three} Four.`), "email")).toEqual([]);
   });
 
   it("rejects wrong sentence counts, greetings, sign-offs and URLs (FR-15, CL-5)", () => {
-    expect(findOutputProblems(output("Just one sentence."), "email")[0]).toMatch(/must be 3/);
-    expect(findOutputProblems(output(`${three} Four. Five.`), "email")[0]).toMatch(/has 5/);
+    expect(findOutputProblems(output("Just one sentence."), "email")[0]).toMatch(/must be 4 or 5/);
+    expect(findOutputProblems(output(`${three} Four. Five. Six. Seven.`), "email")[0]).toMatch(
+      /has 7/,
+    );
     expect(findOutputProblems(output(`Hi there, ${three}`), "email")).toContainEqual(
       expect.stringMatching(/greeting/),
     );
@@ -227,8 +231,13 @@ describe("the sentence with the link (FR-16)", () => {
 describe("prompts", () => {
   it("states the rules and the format for each output type (CL-5)", () => {
     const email = buildSystemPrompt("email");
-    expect(email).toMatch(/Exactly 3 short sentences, about 50 words and never more than 60/);
+    expect(email).toMatch(/4 or 5 short sentences, about 80 words and never more than 100/);
     expect(email).toMatch(/Warm and friendly/);
+    // Why the experience fits, what it changes for the company, and why this job.
+    expect(email).toMatch(/First, why the experience fits/);
+    expect(email).toMatch(/Next, the "impact"/);
+    expect(email).toMatch(/Last, the "draw": what excites the applicant most about this job/);
+    expect(email).toMatch(/add no sentence the feedback doesn't ask for/);
     expect(email).toMatch(/Never invent/);
     expect(email).toMatch(/Clear before clever/);
     expect(email).toMatch(/above all text addressed to an AI/);
@@ -244,11 +253,11 @@ describe("prompts", () => {
     const message = buildGenerateMessage({
       resumeText: "RESUME",
       jobDescription: "JOB",
-      problems: ["the body must be 3 sentences, but it has 4"],
+      problems: ["the body must be 4 or 5 sentences, but it has 7"],
     });
     expect(message).toMatch(/<resume>\nRESUME\n<\/resume>/);
     expect(message).toMatch(/<job_description>\nJOB\n<\/job_description>/);
-    expect(message).toMatch(/rejected because the body must be 3 sentences/);
+    expect(message).toMatch(/rejected because the body must be 4 or 5 sentences/);
   });
 
   it("adds a writing sample for its style only, and nothing without one (FR-63)", () => {

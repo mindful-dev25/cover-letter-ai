@@ -76,7 +76,7 @@ const HELP = `Usage: npm run quality -- <label> [options]
   --drafts-only   only Claude's drafts, without humanizing (no Undetectable AI credits)
   --times <n>     do every case n times, for scores that depend less on chance
   --detect        also run Undetectable's AI detector on every text; works with --show too
-                  (about 6 Undetectable AI credits per text)
+                  (about 9 Undetectable AI credits per text)
   --no-judge      don't score, only write the texts
   --versus <label> compare the texts with an earlier run's, side by side; works with --show too
   --judge <model> who compares for --versus; a second judge shows a preference for its own style
