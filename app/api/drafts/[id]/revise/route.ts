@@ -1,3 +1,4 @@
+import { modelOf } from "@/lib/claude/models";
 import { ClaudeError } from "@/lib/claude/errors";
 import { reviseLetter } from "@/lib/claude/revise";
 import { jsonError } from "@/lib/http/errors";
@@ -7,7 +8,7 @@ import { buildRevisedVersion, withNewVersion } from "@/lib/letter/versions";
 import { createAllowance } from "@/lib/limits/dailyLimit";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
-import { claudeModelOf, ReviseRequestSchema } from "@/lib/schemas/draft";
+import { ReviseRequestSchema } from "@/lib/schemas/draft";
 import { withErrors } from "@/lib/http/handler";
 
 /**
@@ -41,7 +42,8 @@ export const POST = withErrors(
     let letter;
     try {
       letter = await reviseLetter({
-        model: claudeModelOf(draft),
+        model: await modelOf(draft),
+        effort: draft.effort,
         outputType: draft.outputType,
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,

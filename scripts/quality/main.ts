@@ -1,14 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { generateLetter } from "@/lib/claude/generate";
-import type { Effort } from "@/lib/claude/structured";
 import { humanizedMaxWords } from "@/lib/claude/output";
 import { reviewHumanized } from "@/lib/claude/reviewHumanized";
 import {
+  DEFAULT_EFFORT,
   DEFAULT_HUMANIZE,
   DEFAULT_MODEL,
   HumanizeSettingsSchema,
   type ClaudeModel,
+  type Effort,
   type HumanizeReview,
   type HumanizeSettings,
 } from "@/lib/schemas/draft";
@@ -359,7 +360,7 @@ export async function main(argv: string[]) {
       strength: { type: "string", default: DEFAULT_HUMANIZE.strength },
       humanizer: { type: "string", default: DEFAULT_HUMANIZE.model },
       model: { type: "string", default: DEFAULT_MODEL },
-      effort: { type: "string", default: "low" },
+      effort: { type: "string", default: DEFAULT_EFFORT },
       "max-words": { type: "string" },
       "no-review": { type: "boolean", default: false },
       "drafts-only": { type: "boolean", default: false },
@@ -400,8 +401,7 @@ export async function main(argv: string[]) {
     draftsOnly: values["drafts-only"],
     review: !values["no-review"],
     humanizer,
-    // Not only the models the app offers: this is how a new one is tried.
-    model: values.model as ClaudeModel,
+    model: values.model,
     effort: values.effort as Effort,
     maxWords: values["max-words"] ? Number(values["max-words"]) : undefined,
   };
@@ -409,9 +409,7 @@ export async function main(argv: string[]) {
   const versus = async (run: Run) => {
     if (!values.versus) return;
     const before = load(values.versus);
-    const [text, cost] = await measured(() =>
-      comparisonWith(run, before, cases, values.judge as ClaudeModel),
-    );
+    const [text, cost] = await measured(() => comparisonWith(run, before, cases, values.judge));
     console.log(`\n${text}\n\nThe comparison cost $${cost.dollars.toFixed(2)}.`);
   };
   if (values.show) {

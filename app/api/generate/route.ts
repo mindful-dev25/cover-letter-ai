@@ -1,4 +1,5 @@
 import { generateLetter } from "@/lib/claude/generate";
+import { isOffered } from "@/lib/claude/models";
 import { ClaudeError } from "@/lib/claude/errors";
 import { getClientIp } from "@/lib/http/clientIp";
 import { jsonError } from "@/lib/http/errors";
@@ -26,15 +27,27 @@ export const POST = withErrors(async (request: Request) => {
   const refused = await allowance.refuseIfUsedUp();
   if (refused) return refused;
 
-  const resume = await resumeRepoFor(auth.viewer).get(input.resumeId);
+  const [resume, offered] = await Promise.all([
+    resumeRepoFor(auth.viewer).get(input.resumeId),
+    isOffered(input.model),
+  ]);
   if (!resume) {
     return jsonError(404, "resume_not_found", "This resume no longer exists. Pick another one.");
+  }
+
+  if (!offered) {
+    return jsonError(
+      400,
+      "model_not_offered",
+      "This Claude model is no longer offered. Pick another one.",
+    );
   }
 
   let letter;
   try {
     letter = await generateLetter({
       model: input.model,
+      effort: input.effort,
       outputType: input.outputType,
       resumeText: resume.extractedText,
       jobDescription: input.jobDescription,
@@ -42,7 +55,11 @@ export const POST = withErrors(async (request: Request) => {
     });
   } catch (error) {
     const e = error instanceof ClaudeError ? error : null;
-    return jsonError(e?.status ?? 502, e?.code ?? "claude_error", e?.message ?? "Claude failed.");
+    const message =
+      e?.code === "timeout" && input.effort !== "low"
+        ? "Claude took too long to answer. Try again, or pick a lower effort."
+        : (e?.message ?? "Claude failed.");
+    return jsonError(e?.status ?? 502, e?.code ?? "claude_error", message);
   }
 
   const now = new Date().toISOString();
@@ -61,6 +78,7 @@ export const POST = withErrors(async (request: Request) => {
     ...(input.voiceSample ? { voiceSample: input.voiceSample } : {}),
     outputType: input.outputType,
     model: input.model,
+    effort: input.effort,
     humanize: input.humanize,
     currentVersionId: versionId,
     versions: [

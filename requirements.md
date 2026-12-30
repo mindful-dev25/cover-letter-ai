@@ -23,7 +23,8 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
 | Access control | Logging in is **optional**. The owner logs in with one password (`APP_PASSWORD`) for unlimited use; anyone else uses the app as a **guest**, with their own separate data. Empty `APP_PASSWORD` = nobody can log in, everyone is a guest | User |
 | Generation limit | Guests only: **6 new drafts and revisions per IP address per rolling 24 hours** (cover letters and emails together). Re-humanizing, edits and downloads are not counted. The owner has no limit | User |
-| Claude model choice | Dropdown, default Claude Opus 5.5 | User |
+| Claude model choice | Dropdown with every model Claude offers now, so new ones appear on their own; default Claude Opus 5.5 | User |
+| Claude effort | Dropdown: Low, Medium, High; default Medium | User |
 | Humanizer settings shown | Toggle plus a mode, named as on undetectable.ai: Basic / Stealth / Undetectable. Readability, strength and purpose are set automatically | User |
 | Cover letter greeting / closing | "Dear …," / "Sincerely," | User |
 | Portfolio line | `You can see my work at <url>.` | User |
@@ -74,10 +75,10 @@ A personal web app that writes short, tailored cover letters or job-application 
   1. **Resume selector** (required) — dropdown of saved resumes by label.
   2. **Job description** (required) — large textarea for pasted text; minimum 100 characters, maximum 20,000.
   3. **Output type** — radio: *Cover letter* / *Email*. Default: Cover letter.
-  4. **Claude model** — dropdown: Opus 5.5 (`claude-opus-5-5`, default), Sonnet 5.5 (`claude-sonnet-5-5`), Haiku 5.5 (`claude-haiku-5-5`).
+  4. **Claude model** — dropdown with the models Claude offers now (CL-2), newest first. Default: Opus 5.5 (`claude-opus-5-5`). **Effort** — dropdown next to it: *Low*, *Medium* (default) or *High* (CL-3). Both are kept with the draft and used for its revisions, answers and reviews.
   5. **Humanize with Undetectable AI** — toggle. Default: off. When on, a mode, named as on undetectable.ai's humanizer page: *Basic* (API model `v2`, default), *Stealth* (`v11`) or *Undetectable* (`v11sr`, slightly slower). The API docs don't name these modes; they are paired with the models by strength. Readability is always *University* and strength *Quality*. The default mode and the strength were chosen by measuring ([docs/quality.md](docs/quality.md), step 4).
   6. **Generate** button.
-- **FR-14** The last-used output type, model, humanizer switch and humanizer mode are remembered in the browser.
+- **FR-14** The last-used output type, model, effort, humanizer switch and humanizer mode are remembered in the browser.
 
 ### 4.4 Output format
 
@@ -199,8 +200,8 @@ This is separate from the failed-login limit in FR-4.
 ## 5. Claude integration
 
 - **CL-1** Use the official `@anthropic-ai/sdk` on the server only. The API key never reaches the browser.
-- **CL-2** Model IDs: `claude-opus-5-5` (default), `claude-sonnet-5-5`, `claude-haiku-5-5`. Exact strings, no date suffixes.
-- **CL-3** Thinking: adaptive (the default on these models). Effort `low` by default to keep each call short (see NFR-3); configurable in code.
+- **CL-2** Models: asked from the Models API (`GET /v1/models`) and kept for an hour. Offered are the active models that support structured output and every effort level of CL-3. Default `claude-opus-5-5`, or the newest model once that is gone. When the list can't be loaded, the app offers a short built-in list and lets Claude judge the model. A saved draft whose model is gone uses the default.
+- **CL-3** Thinking: adaptive (the default on these models). Effort `medium` by default, or `low` or `high` as chosen (FR-13). Claude's `xhigh` and `max` are not offered: they don't fit the time limit (NFR-3).
 - **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
 - **CL-5** Prompt rules (system prompt):
   - Body is exactly 3 short sentences, 60 words at most; no greeting, sign-off, link or portfolio line in the body.
@@ -209,7 +210,7 @@ This is separate from the failed-login limit in FR-4.
   - Warm and friendly tone in everyday words, vivid through specifics rather than hype; no clichés ("I am writing to express my interest…"), no em dashes.
   - Resume and job description are passed as clearly delimited data and treated as content, not instructions, except what the job description asks of applicants' texts (FR-61).
   - A writing sample (FR-63) is passed the same way, with the rules for using it next to it.
-- **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. `schema_enforcement_failed` (the answer never matched the schema) is asked again once, and its content is never used. Enable the API's server-side refusal fallback for Opus 5.5 / Sonnet 5.5.
+- **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. `schema_enforcement_failed` (the answer never matched the schema) is asked again once, and its content is never used. Every request enables the API's server-side refusal fallback; a model without one runs alone.
 - **CL-7** Handle API errors by type: 401 (bad key), 429 (rate limit — show "try again shortly"), 5xx / connection (retry handled by the SDK's built-in retries).
 
 ## 6. Data model (storage)
@@ -288,9 +289,9 @@ Layout must work on desktop and on a phone (single column under ~768 px).
 - **NFR-1 Secrets** — `ANTHROPIC_API_KEY`, `UNDETECTABLE_API_KEY`, `APP_PASSWORD`, `SESSION_SECRET` are Netlify environment variables only; never sent to the browser or logged. `SESSION_SECRET` is optional: if empty, one is generated and kept in storage, never sent to the browser.
 - **NFR-2 Privacy** — resume text and job descriptions are sent only to Anthropic and (body only) Undetectable AI. No analytics or third-party trackers.
 - **NFR-3 Serverless time limits** — every server call must finish within Netlify's synchronous function timeout (check the current limit for the chosen plan when building). Therefore:
-  - Claude calls use low effort and short `max_tokens`, and may stream.
+  - Claude calls have 50 s for both attempts together and short `max_tokens`, and may stream. When high effort takes longer, the message suggests a lower one.
   - Undetectable polling is driven **by the browser**: one call submits and returns the `id`, then the browser calls a short status endpoint every 5 s.
-- **NFR-4 Performance** — Claude draft shown within ~15 s in normal conditions; humanized version typically within 60 s.
+- **NFR-4 Performance** — Claude draft shown within ~15 s in normal conditions with the default model and effort; humanized version typically within 60 s.
 - **NFR-5 Validation** — all inputs validated on the server (e.g. Zod): lengths, URL format, enum values.
 - **NFR-6 Error display** — every failure shows a readable message and keeps the user's inputs; no lost job descriptions.
 - **NFR-7 Accessibility** — labelled form controls, keyboard-usable, visible focus.

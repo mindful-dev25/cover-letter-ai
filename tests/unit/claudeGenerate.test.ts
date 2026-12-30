@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ClaudeError } from "@/lib/claude/errors";
 import { FALLBACK_BETA, generateLetter } from "@/lib/claude/generate";
+import { EFFORT_LEVELS } from "@/lib/schemas/draft";
 
 const create = vi.fn();
 vi.mock("@/lib/claude/client", () => ({
@@ -35,7 +36,7 @@ beforeEach(() => {
 });
 
 describe("generateLetter", () => {
-  it("sends structured output, low effort and the refusal fallback (CL-3, CL-4, CL-6)", async () => {
+  it("sends structured output, medium effort and the refusal fallback (CL-3, CL-4, CL-6)", async () => {
     create.mockResolvedValueOnce(reply(good));
     const letter = await generateLetter(input);
     expect(letter).toEqual({
@@ -51,7 +52,7 @@ describe("generateLetter", () => {
     const [params, options] = create.mock.calls[0]!;
     expect(params).toMatchObject({
       model: "claude-opus-5-5",
-      output_config: { effort: "low", format: { type: "json_schema" } },
+      output_config: { effort: "medium", format: { type: "json_schema" } },
       betas: [FALLBACK_BETA],
       fallbacks: "default",
     });
@@ -61,21 +62,23 @@ describe("generateLetter", () => {
     expect(options.timeout).toBeGreaterThan(0);
   });
 
-  it("sends no fallback for Haiku, which has none", async () => {
+  it("asks for the fallback with any model, also one the app doesn't know", async () => {
     create.mockResolvedValueOnce(reply(good));
-    await generateLetter({ ...input, model: "claude-haiku-5-5" });
-    expect(create.mock.calls[0]![0]).not.toHaveProperty("fallbacks");
-    expect(create.mock.calls[0]![0]).not.toHaveProperty("betas");
+    await generateLetter({ ...input, model: "claude-opus-6" });
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      model: "claude-opus-6",
+      betas: [FALLBACK_BETA],
+      fallbacks: "default",
+    });
   });
 
   it("gives Claude more room to answer when it is asked to think more", async () => {
     create.mockResolvedValue(reply(good));
-    await generateLetter(input);
-    await generateLetter({ ...input, effort: "medium" });
-    const [low, medium] = create.mock.calls.map(([params]) => params);
-    expect(low.output_config.effort).toBe("low");
-    expect(medium.output_config.effort).toBe("medium");
+    for (const effort of EFFORT_LEVELS) await generateLetter({ ...input, effort });
+    const [low, medium, high] = create.mock.calls.map(([params]) => params);
+    expect([low, medium, high].map((p) => p.output_config.effort)).toEqual([...EFFORT_LEVELS]);
     expect(medium.max_tokens).toBe(2 * low.max_tokens);
+    expect(high.max_tokens).toBe(3 * low.max_tokens);
   });
 
   it("asks again when the answer didn't fit the schema, and never reads that answer (CL-6)", async () => {

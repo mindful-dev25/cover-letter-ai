@@ -51,6 +51,10 @@ export function toClaudeError(error: unknown): ClaudeError {
   ) {
     return new ClaudeError("auth", "Claude rejected the API key. Check ANTHROPIC_API_KEY.");
   }
+  // The only thing a request names that Claude may not have is the model.
+  if (error instanceof Anthropic.NotFoundError) {
+    return new ClaudeError("bad_request", "Claude doesn't have this model. Pick another one.");
+  }
   if (error instanceof Anthropic.RateLimitError) {
     return new ClaudeError(
       "rate_limited",

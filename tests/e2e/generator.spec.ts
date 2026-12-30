@@ -52,7 +52,7 @@ test("writes an email in the required format (FR-17, acceptance 2 and 10)", asyn
   await expect(page.getByText("Senior Frontend Engineer at Acme")).toBeVisible();
   await expect(badge(page)).toHaveText("2 of 3 drafts left today");
 
-  // The request Claude got: structured output, low effort, refusal fallback, the right key.
+  // The request Claude got: structured output, medium effort, refusal fallback, the right key.
   const [request] = await claudeRequests(page);
   const { authorization, "x-api-key": apiKey } = request?.headers ?? {};
   expect(apiKey ?? authorization?.replace(/^Bearer /, "")).toBe(TEST_ANTHROPIC_KEY);
@@ -60,7 +60,7 @@ test("writes an email in the required format (FR-17, acceptance 2 and 10)", asyn
   expect(request?.body).toMatchObject({
     model: "claude-opus-5-5",
     fallbacks: "default",
-    output_config: { effort: "low", format: { type: "json_schema" } },
+    output_config: { effort: "medium", format: { type: "json_schema" } },
   });
 });
 
@@ -82,7 +82,49 @@ test("writes a cover letter with no subject (FR-18, acceptance 3)", async ({ pag
   await expect(page.getByLabel("Subject")).toHaveCount(0);
   const [request] = await claudeRequests(page);
   expect(request?.body).toMatchObject({ model: "claude-haiku-5-5" });
-  expect(request?.body).not.toHaveProperty("fallbacks");
+});
+
+test("offers a model that is newer than the app, and any effort (FR-13, CL-2)", async ({
+  page,
+}) => {
+  await addResume(page);
+  await openGenerator(page);
+  const model = page.getByLabel("Claude model");
+  const effort = page.getByLabel("Effort");
+  await expect(model.getByRole("option").first()).toHaveText("Opus 9");
+  await expect(model).toHaveValue("claude-opus-5-5");
+  await expect(effort).toHaveValue("medium");
+
+  await page.getByLabel("Job description").fill(JOB);
+  await model.selectOption({ label: "Opus 9" });
+  await effort.selectOption({ label: "High (slower)" });
+  await generateButton(page).click();
+  await expect(letter(page)).toHaveValue(new RegExp(BODY.slice(0, 40)));
+  await expect(page.getByText("Opus 9", { exact: true }).last()).toBeVisible();
+
+  // A revision uses the same model and effort, also after other ones are picked.
+  await model.selectOption({ label: "Haiku 5.5" });
+  await effort.selectOption({ label: "Low (faster)" });
+  await page.getByLabel("Feedback", { exact: true }).fill("Mention mobile work.");
+  await page.getByRole("button", { name: "Revise", exact: true }).click();
+  await expect(letter(page)).toHaveValue(/React Native/);
+  const requests = await claudeRequests(page);
+  expect(requests).toHaveLength(2);
+  for (const { body } of requests) {
+    expect(body).toMatchObject({ model: "claude-opus-9", output_config: { effort: "high" } });
+  }
+});
+
+test("goes back to the default when a remembered model is gone", async ({ page }) => {
+  await page.evaluate(() =>
+    window.localStorage.setItem(
+      "cover-letter-ai:generator",
+      JSON.stringify({ model: "claude-opus-3-9", effort: "extreme" }),
+    ),
+  );
+  await openGenerator(page);
+  await expect(page.getByLabel("Claude model")).toHaveValue("claude-opus-5-5");
+  await expect(page.getByLabel("Effort")).toHaveValue("medium");
 });
 
 test("stops at 3 drafts per IP and makes no Claude call after that (FR-44 – FR-48, acceptance 11)", async ({
@@ -143,13 +185,14 @@ test("checks the inputs before calling Claude (FR-13)", async ({ page }) => {
   expect(await claudeRequests(page)).toHaveLength(0);
 });
 
-test("remembers output type, model and humanizer settings (FR-14)", async ({ page }) => {
+test("remembers output type, model, effort and humanizer settings (FR-14)", async ({ page }) => {
   await addResume(page, "Frontend");
   await addResume(page, "Backend");
   await openGenerator(page);
   await page.getByLabel("Resume").selectOption({ label: "Frontend" });
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByLabel("Claude model").selectOption({ label: "Sonnet 5.5" });
+  await page.getByLabel("Effort").selectOption({ label: "Low (faster)" });
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
   await page.getByRole("radio", { name: /^Stealth/ }).click();
 
@@ -158,6 +201,7 @@ test("remembers output type, model and humanizer settings (FR-14)", async ({ pag
   await expect(page.getByLabel("Resume").locator("option:checked")).toHaveText("Frontend");
   await expect(page.getByRole("radio", { name: "Email" })).toBeChecked();
   await expect(page.getByLabel("Claude model")).toHaveValue("claude-sonnet-5-5");
+  await expect(page.getByLabel("Effort")).toHaveValue("low");
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
 });

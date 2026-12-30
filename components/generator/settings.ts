@@ -1,12 +1,15 @@
 import { z } from "@/lib/schemas/zod";
 import {
-  CLAUDE_MODELS,
+  ClaudeModelSchema,
+  DEFAULT_EFFORT,
   DEFAULT_HUMANIZE,
   DEFAULT_MODEL,
+  EFFORT_LEVELS,
   HumanizeSettingsSchema,
   MAX_VOICE_SAMPLE_CHARS,
   OUTPUT_TYPES,
   type ClaudeModel,
+  type Effort,
   type HumanizeSettings,
   type OutputType,
 } from "@/lib/schemas/draft";
@@ -15,6 +18,7 @@ import {
 export type GeneratorSettings = {
   outputType: OutputType;
   model: ClaudeModel;
+  effort: Effort;
   humanize: HumanizeSettings;
   resumeId: string | null;
   /** Something the applicant wrote, for Claude to match their style (FR-63); "" for none. */
@@ -24,18 +28,19 @@ export type GeneratorSettings = {
 export const DEFAULT_SETTINGS: GeneratorSettings = {
   outputType: "cover_letter",
   model: DEFAULT_MODEL,
+  effort: DEFAULT_EFFORT,
   humanize: DEFAULT_HUMANIZE,
   resumeId: null,
   voiceSample: "",
 };
 
 const STORAGE_KEY = "cover-letter-ai:generator";
-const modelIds = CLAUDE_MODELS.map((m) => m.id) as [ClaudeModel, ...ClaudeModel[]];
 
 // Each field is checked on its own, so one stale value doesn't reset the rest.
 const StoredSchema = z.object({
   outputType: z.enum(OUTPUT_TYPES).catch(DEFAULT_SETTINGS.outputType),
-  model: z.enum(modelIds).catch(DEFAULT_SETTINGS.model),
+  model: ClaudeModelSchema.catch(DEFAULT_SETTINGS.model),
+  effort: z.enum(EFFORT_LEVELS).catch(DEFAULT_SETTINGS.effort),
   // The switch and the mode (model) are remembered; readability and strength are always the
   // app's defaults, even when an older version saved others.
   humanize: HumanizeSettingsSchema.transform((h) => ({

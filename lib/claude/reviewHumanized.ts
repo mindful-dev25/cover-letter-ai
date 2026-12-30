@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { FIX_REASONS, type ClaudeModel, type HumanizeReview } from "@/lib/schemas/draft";
+import {
+  FIX_REASONS,
+  type ClaudeModel,
+  type Effort,
+  type HumanizeReview,
+} from "@/lib/schemas/draft";
 import { lostFacts, unknownFacts } from "@/lib/text/facts";
 import { countWords } from "@/lib/text/limits";
 import { splitSentences } from "@/lib/text/sentences";
 import { lostPlaceholders } from "@/lib/undetectable/answers";
 import { containsUrl, MAX_SUBJECT_CHARS, startsWithWords } from "./output";
-import { CLAUDE_SETTINGS, requestChecked, type Effort } from "./structured";
+import { CLAUDE_SETTINGS, requestChecked } from "./structured";
 
 /**
  * Reviews humanized texts and rewrites the sentences that went wrong (FR-59). Undetectable AI
@@ -42,7 +47,7 @@ export type ReviewInput = {
    * doesn't.
    */
   trustOriginal: boolean;
-  /** How much Claude thinks, when other than usual; used to compare settings. */
+  /** How much Claude thinks; the default when left out. */
   effort?: Effort;
   totalBudgetMs?: number;
 };

@@ -1,3 +1,4 @@
+import { modelOf } from "@/lib/claude/models";
 import { answerQuestions } from "@/lib/claude/answers";
 import { ClaudeError } from "@/lib/claude/errors";
 import { getClientIp } from "@/lib/http/clientIp";
@@ -8,7 +9,7 @@ import { withReviews } from "@/lib/letter/questions";
 import { createAllowance } from "@/lib/limits/dailyLimit";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
-import { AnswerQuestionsRequestSchema, claudeModelOf, currentVersion } from "@/lib/schemas/draft";
+import { AnswerQuestionsRequestSchema, currentVersion } from "@/lib/schemas/draft";
 
 /**
  * POST /api/drafts/:id/answers — saves the question list, then has Claude answer the questions
@@ -39,7 +40,8 @@ export const POST = withErrors(
     const resume = draft.resumeId ? await resumeRepoFor(auth.viewer).get(draft.resumeId) : null;
     const toAnswer = input.questions.filter((q) => input.answerIds.includes(q.id));
     const { answers, error } = await answerQuestions({
-      model: claudeModelOf(draft),
+      model: await modelOf(draft),
+      effort: draft.effort,
       resumeText: resume?.extractedText ?? null,
       jobDescription: draft.jobDescription,
       coverLetter: currentVersion(draft).fullText,

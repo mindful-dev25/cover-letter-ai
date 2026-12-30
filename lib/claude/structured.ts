@@ -1,14 +1,12 @@
 import type { z } from "zod";
-import type { ClaudeModel } from "@/lib/schemas/draft";
+import { DEFAULT_EFFORT, type ClaudeModel, type Effort } from "@/lib/schemas/draft";
 import { getClaudeClient } from "./client";
 import { ClaudeError, toClaudeError } from "./errors";
 
-export type Effort = "low" | "medium" | "high";
-
-/** Settings kept in code (CL-3). Low effort keeps each call well inside the function limit. */
+/** Settings kept in code (CL-3). */
 export const CLAUDE_SETTINGS = {
-  effort: "low",
-  // Room for adaptive thinking plus a short JSON answer.
+  effort: DEFAULT_EFFORT,
+  // Room for adaptive thinking plus a short JSON answer, at low effort.
   maxTokens: 4000,
   // Netlify functions stop after 60 s; leave time for storage and the response.
   totalBudgetMs: 50_000,
@@ -16,12 +14,13 @@ export const CLAUDE_SETTINGS = {
   minRetryBudgetMs: 15_000,
 } as const;
 
-/** Opus and Sonnet have a server-side refusal fallback; Haiku 5.5 has none (CL-6). */
-const FALLBACK_MODELS: ReadonlySet<string> = new Set([
-  "claude-opus-5-5",
-  "claude-opus-5-6",
-  "claude-sonnet-5-5",
-]);
+/** Thinking counts toward the token limit, so more effort needs more room. */
+const ROOM: Record<Effort, number> = { low: 1, medium: 2, high: 3 };
+
+/**
+ * For the server-side refusal fallback (CL-6). It is sent for every model: one without a model
+ * to fall back to, such as Haiku 5.5, just runs alone.
+ */
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 /** A Claude request with structured output (CL-4), checked by the app after it arrives. */
@@ -32,9 +31,9 @@ export type CheckedRequest<T> = {
   jsonSchema: Record<string, unknown>;
   /** Reads the parsed JSON. */
   schema: z.ZodType<T>;
-  /** At low effort; more effort gets twice as much. */
+  /** At low effort; more effort gets more. */
   maxTokens?: number;
-  /** How much Claude thinks, when other than usual. */
+  /** How much Claude thinks; the default when left out. */
   effort?: Effort;
   /** Time for both attempts together, when less than usual. */
   totalBudgetMs?: number;
@@ -65,17 +64,15 @@ async function requestJson<T>(
   const response = await client.beta.messages.create(
     {
       model: input.model,
-      // Thinking counts toward the limit, so more effort needs more room.
-      max_tokens: effort === "low" ? maxTokens : 2 * maxTokens,
+      max_tokens: ROOM[effort] * maxTokens,
       system: input.system,
       messages: [{ role: "user", content: input.buildMessage(problems) }],
       output_config: {
         effort,
         format: { type: "json_schema", schema: input.jsonSchema },
       },
-      ...(FALLBACK_MODELS.has(input.model)
-        ? { betas: [FALLBACK_BETA], fallbacks: "default" as const }
-        : {}),
+      betas: [FALLBACK_BETA],
+      fallbacks: "default",
     },
     { timeout: timeoutMs },
   );

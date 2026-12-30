@@ -8,14 +8,49 @@ export const OUTPUT_TYPE_LABELS: Record<OutputType, string> = {
   email: "Email",
 };
 
-export const CLAUDE_MODELS = [
+/** The id of a Claude model. Which ones there are is asked from Claude (lib/claude/models.ts). */
+export const ClaudeModelSchema = z
+  .string()
+  .regex(/^claude-[a-z0-9-]{1,60}$/, "Pick a Claude model.");
+export type ClaudeModel = z.infer<typeof ClaudeModelSchema>;
+export type ModelOption = { id: ClaudeModel; label: string };
+/** `GET /api/models` answers; not `live` when Claude couldn't be asked and the app's own list is used. */
+export type ModelList = { models: ModelOption[]; live: boolean };
+export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-5";
+/** Offered until Claude's own list has loaded, or when it can't be loaded. */
+export const KNOWN_MODELS: readonly ModelOption[] = [
+  { id: "claude-opus-5-6", label: "Opus 5.6" },
+  { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
   { id: "claude-opus-5-5", label: "Opus 5.5" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
-  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
-] as const;
-export type ClaudeModel = (typeof CLAUDE_MODELS)[number]["id"];
-export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-5";
-const modelIds = CLAUDE_MODELS.map((m) => m.id) as [ClaudeModel, ...ClaudeModel[]];
+];
+
+/** The model itself when it is offered, otherwise the default or else the newest one. */
+export function pickModel(id: string, models: readonly ModelOption[]): ClaudeModel {
+  const has = (wanted: string) => models.some((m) => m.id === wanted);
+  return has(id) || models.length === 0 ? id : has(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0]!.id;
+}
+
+/** "Opus 5.5" for "claude-opus-5-5", so a draft can name its model without the list. */
+export function modelLabel(id: string): string {
+  const [, line, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id) ?? [];
+  if (!line) return id;
+  return `${line[0]!.toUpperCase()}${line.slice(1)} ${minor ? `${major}.${minor}` : major}`;
+}
+
+/**
+ * How much Claude thinks before it writes (CL-3). Claude also has "xhigh" and "max", but those
+ * don't fit the time a request may take.
+ */
+export const EFFORT_LEVELS = ["low", "medium", "high"] as const;
+export type Effort = (typeof EFFORT_LEVELS)[number];
+export const EFFORT_LABELS: Record<Effort, string> = {
+  low: "Low (faster)",
+  medium: "Medium",
+  high: "High (slower)",
+};
+export const DEFAULT_EFFORT: Effort = "medium";
 
 export const READABILITY_LEVELS = [
   "High School",
@@ -81,7 +116,8 @@ export const GenerateRequestSchema = z.strictObject({
       `The job description is too long (over ${JOB_DESCRIPTION_LIMITS.max.toLocaleString("en-US")} characters).`,
     ),
   outputType: z.enum(OUTPUT_TYPES),
-  model: z.enum(modelIds),
+  model: ClaudeModelSchema,
+  effort: z.enum(EFFORT_LEVELS).default(DEFAULT_EFFORT),
   humanize: HumanizeSettingsSchema,
   voiceSample: z
     .string()
@@ -187,6 +223,8 @@ export const DraftSchema = z.object({
   contactName: nullableText,
   outputType: z.enum(OUTPUT_TYPES),
   model: z.string(),
+  /** Missing on drafts from before it could be chosen; they are revised with the default. */
+  effort: z.enum(EFFORT_LEVELS).optional(),
   humanize: HumanizeSettingsSchema,
   currentVersionId: z.uuid(),
   versions: z.array(DraftVersionSchema).min(1),
@@ -213,13 +251,6 @@ export const DraftSummarySchema = DraftSchema.pick({
   updatedAt: true,
 });
 export type DraftSummary = z.infer<typeof DraftSummarySchema>;
-
-const isClaudeModel = (id: string): id is ClaudeModel => CLAUDE_MODELS.some((m) => m.id === id);
-
-/** The model a draft was written with, or the default if that model is no longer offered. */
-export function claudeModelOf(draft: Pick<Draft, "model">): ClaudeModel {
-  return isClaudeModel(draft.model) ? draft.model : DEFAULT_MODEL;
-}
 
 export function currentVersion(draft: Draft): DraftVersion {
   return draft.versions.find((v) => v.id === draft.currentVersionId) ?? draft.versions.at(-1)!;

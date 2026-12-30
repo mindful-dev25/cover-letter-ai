@@ -37,12 +37,14 @@ test("defaults set here are used by the Generator (FR-42, FR-14)", async ({ page
   await page.goto("/settings");
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByLabel("Claude model").selectOption({ label: "Haiku 5.5" });
+  await page.getByLabel("Effort").selectOption({ label: "High (slower)" });
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
   await page.getByRole("radio", { name: /^Undetectable/ }).click();
 
   await page.goto("/");
   await expect(page.getByRole("radio", { name: "Email" })).toBeChecked();
   await expect(page.getByLabel("Claude model")).toHaveValue("claude-haiku-5-5");
+  await expect(page.getByLabel("Effort")).toHaveValue("high");
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^Undetectable/ })).toBeChecked();
   await expect(page.getByLabel("Resume")).toHaveValue(/[0-9a-f-]{36}/);

@@ -1,3 +1,4 @@
+import { modelOf } from "@/lib/claude/models";
 import { toClaudeError } from "@/lib/claude/errors";
 import { humanizedMaxWords } from "@/lib/claude/output";
 import { reviewHumanized, type Review } from "@/lib/claude/reviewHumanized";
@@ -15,7 +16,7 @@ import {
 } from "@/lib/letter/versions";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
-import { claudeModelOf, HumanizeRequestSchema, type HumanizeReviewed } from "@/lib/schemas/draft";
+import { HumanizeRequestSchema, type HumanizeReviewed } from "@/lib/schemas/draft";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { normalizeHumanizedBody } from "@/lib/undetectable/options";
 import { isDocumentId, undetectableErrorResponse } from "@/lib/undetectable/route";
@@ -71,7 +72,8 @@ export const POST = withErrors(
     let review: Review;
     try {
       review = await reviewHumanized({
-        model: claudeModelOf(draft),
+        model: await modelOf(draft),
+        effort: draft.effort,
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,
         texts: [

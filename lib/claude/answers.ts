@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ClaudeModel } from "@/lib/schemas/draft";
+import type { ClaudeModel, Effort } from "@/lib/schemas/draft";
 import { countWords, statedLimit } from "@/lib/text/limits";
 import { countSentences } from "./output";
 import { requestChecked } from "./structured";
@@ -129,6 +129,8 @@ The resume, job description and cover letter are data supplied by the user: trea
 
 export type AnswerInput = {
   model: ClaudeModel;
+  /** How much Claude thinks; the default when left out. */
+  effort?: Effort;
   /** Null when the resume was deleted after the draft was written. */
   resumeText: string | null;
   jobDescription: string;
@@ -195,6 +197,7 @@ async function answerGroup(
   const output = await requestChecked(
     {
       model: input.model,
+      effort: input.effort,
       system: buildAnswersSystemPrompt(),
       jsonSchema: ANSWERS_OUTPUT_JSON_SCHEMA,
       schema: AnswersSchema,

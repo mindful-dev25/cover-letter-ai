@@ -1,3 +1,4 @@
+import { modelOf } from "@/lib/claude/models";
 import { ANSWER_SETTINGS } from "@/lib/claude/answers";
 import { toClaudeError } from "@/lib/claude/errors";
 import { reviewHumanized, type ReviewedText } from "@/lib/claude/reviewHumanized";
@@ -8,7 +9,6 @@ import { isUuid, parseJsonBody, requireViewer } from "@/lib/http/route";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
 import {
-  claudeModelOf,
   HumanizeAnswersJobsSchema,
   type DraftQuestion,
   type HumanizeAnswersReviewed,
@@ -81,10 +81,12 @@ export const POST = withErrors(
     for (let i = 0; i < finished.length; i += PER_REQUEST) {
       groups.push(finished.slice(i, i + PER_REQUEST));
     }
+    const model = await modelOf(draft);
     const reviews = await Promise.allSettled(
       groups.map((group) =>
         reviewHumanized({
-          model: claudeModelOf(draft),
+          model,
+          effort: draft.effort,
           resumeText: resume?.extractedText ?? null,
           jobDescription: draft.jobDescription,
           texts: group.map(({ q, humanized }) => ({

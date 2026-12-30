@@ -17,16 +17,18 @@ import {
   JOB_DESCRIPTION_LIMITS,
   type Draft,
   isUsedUp,
+  pickModel,
   type HumanizeSettings,
   type UsageStatus,
 } from "@/lib/schemas/draft";
 import type { Resume } from "@/lib/schemas/resume";
 import { formatNextAvailable, LimitBadge, limitReachedUsage } from "./LimitBadge";
 import { NativeSelect } from "./NativeSelect";
-import { HumanizerFields, ModelField, OutputTypeField } from "./OptionFields";
+import { ClaudeFields, HumanizerFields, OutputTypeField } from "./OptionFields";
 import { ResultPanel, type Flush, type VersionView } from "./ResultPanel";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GeneratorSettings } from "./settings";
 import { useHumanize } from "./useHumanize";
+import { useModels } from "./useModels";
 
 type GenerateError = { message: string; retryable: boolean };
 
@@ -37,6 +39,9 @@ export function GeneratorView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [settings, setSettings] = useState<GeneratorSettings>(DEFAULT_SETTINGS);
+  // A remembered model that Claude no longer offers gives way to the default.
+  const models = useModels();
+  const model = models ? pickModel(settings.model, models) : settings.model;
   const [jobDescription, setJobDescription] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -152,7 +157,8 @@ export function GeneratorView() {
       resumeId: settings.resumeId ?? "",
       jobDescription,
       outputType: settings.outputType,
-      model: settings.model,
+      model,
+      effort: settings.effort,
       humanize: settings.humanize,
       voiceSample: loadSettings().voiceSample || undefined,
     });
@@ -279,7 +285,7 @@ export function GeneratorView() {
               </p>
             </div>
 
-            {/* 3–5. Output type, model, humanizer */}
+            {/* 3–5. Output type, model and effort, humanizer */}
             <div className="flex items-center gap-3 pt-1" aria-hidden>
               <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 Options
@@ -290,7 +296,12 @@ export function GeneratorView() {
               value={settings.outputType}
               onChange={(outputType) => update({ outputType })}
             />
-            <ModelField value={settings.model} onChange={(model) => update({ model })} />
+            <ClaudeFields
+              model={model}
+              effort={settings.effort}
+              models={models}
+              onChange={update}
+            />
             <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
             {settings.voiceSample.trim() && (
               <p className="text-xs text-muted-foreground">

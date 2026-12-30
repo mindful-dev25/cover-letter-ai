@@ -5,12 +5,17 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
-  CLAUDE_MODELS,
+  EFFORT_LABELS,
+  EFFORT_LEVELS,
   HUMANIZER_MODES,
+  KNOWN_MODELS,
+  modelLabel,
   OUTPUT_TYPE_LABELS,
   OUTPUT_TYPES,
   type ClaudeModel,
+  type Effort,
   type HumanizeSettings,
+  type ModelOption,
   type OutputType,
 } from "@/lib/schemas/draft";
 import { NativeSelect } from "./NativeSelect";
@@ -43,25 +48,55 @@ export function OutputTypeField({
   );
 }
 
-/** Claude model dropdown (FR-13 item 4). */
-export function ModelField({
-  value,
+/** Claude model and effort dropdowns (FR-13 item 4). */
+export function ClaudeFields({
+  model,
+  effort,
+  models,
   onChange,
 }: {
-  value: ClaudeModel;
-  onChange: (value: ClaudeModel) => void;
+  model: ClaudeModel;
+  effort: Effort;
+  /** What Claude offers now; null while that isn't known. */
+  models: readonly ModelOption[] | null;
+  onChange: (patch: { model?: ClaudeModel; effort?: Effort }) => void;
 }) {
   const id = useId();
+  const known = models ?? KNOWN_MODELS;
+  // Until the list has loaded, a remembered model may be newer than the ones the app knows.
+  const options = known.some((m) => m.id === model)
+    ? known
+    : [{ id: model, label: modelLabel(model) }, ...known];
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>Claude model</Label>
-      <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value as ClaudeModel)}>
-        {CLAUDE_MODELS.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.label}
-          </option>
-        ))}
-      </NativeSelect>
+    <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={`${id}-model`}>Claude model</Label>
+        <NativeSelect
+          id={`${id}-model`}
+          value={model}
+          onChange={(e) => onChange({ model: e.target.value })}
+        >
+          {options.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={`${id}-effort`}>Effort</Label>
+        <NativeSelect
+          id={`${id}-effort`}
+          value={effort}
+          onChange={(e) => onChange({ effort: e.target.value as Effort })}
+        >
+          {EFFORT_LEVELS.map((level) => (
+            <option key={level} value={level}>
+              {EFFORT_LABELS[level]}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
     </div>
   );
 }

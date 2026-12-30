@@ -1,4 +1,4 @@
-import type { ClaudeModel, OutputType } from "@/lib/schemas/draft";
+import type { ClaudeModel, Effort, OutputType } from "@/lib/schemas/draft";
 import {
   ClaudeLetterSchema,
   findOutputFlaws,
@@ -8,7 +8,7 @@ import {
   type LetterSources,
 } from "./output";
 import { buildGenerateMessage, buildSystemPrompt } from "./prompts";
-import { requestChecked, type Effort } from "./structured";
+import { requestChecked } from "./structured";
 
 export { CLAUDE_SETTINGS, FALLBACK_BETA } from "./structured";
 
@@ -19,7 +19,7 @@ export type GenerateInput = {
   jobDescription: string;
   /** Something the applicant wrote, to match their style (FR-63). */
   voiceSample?: string;
-  /** How much Claude thinks, when other than usual; used to compare settings. */
+  /** How much Claude thinks; the default when left out. */
   effort?: Effort;
 };
 

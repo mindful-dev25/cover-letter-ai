@@ -109,7 +109,7 @@ describe("answerQuestions", () => {
     expect(params).toMatchObject({
       model: "claude-opus-5-5",
       system: buildAnswersSystemPrompt(),
-      output_config: { effort: "low", format: { type: "json_schema" } },
+      output_config: { effort: "medium", format: { type: "json_schema" } },
     });
     expect(params.messages[0].content).toContain("<cover_letter>");
   });

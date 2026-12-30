@@ -133,6 +133,15 @@ describe("POST /api/drafts/:id/revise", () => {
     expect(userMessage()).toContain("Built a React Native app");
   });
 
+  it("thinks as much as the draft was written with, or the default for older drafts", async () => {
+    const effort = () => create.mock.calls.at(-1)![0].output_config.effort;
+    await revise({ versionId: generated.id, feedback: "shorter" });
+    expect(effort()).toBe("medium");
+    await createDraftRepo().save({ ...(await stored()), effort: "low" });
+    await revise({ versionId: generated.id, feedback: "shorter" });
+    expect(effort()).toBe("low");
+  });
+
   it("keeps the style of the draft's writing sample (FR-63)", async () => {
     await revise({ versionId: generated.id, feedback: "shorter" });
     expect(userMessage()).not.toContain("writing_sample");

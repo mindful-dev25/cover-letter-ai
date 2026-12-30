@@ -21,16 +21,22 @@ import { Textarea } from "@/components/ui/textarea";
 import type { SettingsStatus } from "@/app/api/settings/route";
 import { LimitBadge } from "@/components/generator/LimitBadge";
 import { useViewer } from "@/components/layout/useViewer";
-import { HumanizerFields, ModelField, OutputTypeField } from "@/components/generator/OptionFields";
+import {
+  ClaudeFields,
+  HumanizerFields,
+  OutputTypeField,
+} from "@/components/generator/OptionFields";
 import {
   DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
   type GeneratorSettings,
 } from "@/components/generator/settings";
+import { useModels } from "@/components/generator/useModels";
 import { apiFetch, type ApiResult } from "@/lib/http/client";
 import {
   MAX_VOICE_SAMPLE_CHARS,
+  pickModel,
   type HumanizeSettings,
   type UsageStatus,
 } from "@/lib/schemas/draft";
@@ -49,6 +55,9 @@ export function SettingsView() {
   const isGuest = viewer?.role === "guest";
   const showServer = viewer !== null && (!isGuest || !viewer.authEnabled);
   const [settings, setSettings] = useState<GeneratorSettings>(DEFAULT_SETTINGS);
+  // A remembered model that Claude no longer offers gives way to the default.
+  const models = useModels();
+  const model = models ? pickModel(settings.model, models) : settings.model;
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [status, setStatus] = useState<SettingsStatus | null>(null);
   const [credits, setCredits] = useState<ApiResult<UndetectableCredits> | null>(null);
@@ -216,7 +225,12 @@ export function SettingsView() {
               value={settings.outputType}
               onChange={(outputType) => update({ outputType })}
             />
-            <ModelField value={settings.model} onChange={(model) => update({ model })} />
+            <ClaudeFields
+              model={model}
+              effort={settings.effort}
+              models={models}
+              onChange={update}
+            />
             <HumanizerFields value={settings.humanize} onChange={updateHumanize} />
           </CardContent>
         </Card>

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as draftRoute from "@/app/api/drafts/[id]/route";
 import * as generateRoute from "@/app/api/generate/route";
@@ -8,6 +9,8 @@ import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
 import { DEFAULT_HUMANIZE } from "@/lib/schemas/draft";
 import { resetMemoryStores } from "@/lib/storage/memoryStore";
+import { forgetModels } from "@/lib/claude/models";
+import { listed, pages } from "./helpers/models";
 import { actAs, guest, OWNER, setCookies } from "./helpers/viewer";
 
 vi.mock("next/headers", async () => {
@@ -24,8 +27,14 @@ vi.mock("@/lib/auth/viewer", async (original) => {
 });
 
 const create = vi.fn();
+const list = vi.fn(() =>
+  pages([
+    listed("claude-opus-5-5", "Opus 5.5", "2026-09-21"),
+    listed("claude-opus-6", "Opus 6", "2027-03-01"),
+  ]),
+);
 vi.mock("@/lib/claude/client", () => ({
-  getClaudeClient: () => ({ beta: { messages: { create } } }),
+  getClaudeClient: () => ({ beta: { messages: { create } }, models: { list } }),
 }));
 vi.mock("next/server", async (original) => ({
   ...(await original<typeof import("next/server")>()),
@@ -55,6 +64,7 @@ const GUEST = guest();
 
 beforeEach(async () => {
   resetMemoryStores();
+  forgetModels();
   actAs(GUEST);
   create.mockReset().mockResolvedValue(claudeReply);
   vi.stubEnv("STORAGE_DRIVER", "memory");
@@ -95,6 +105,39 @@ const usage = async (ip: string) =>
   ).json();
 
 describe("POST /api/generate", () => {
+  it("uses the model and effort asked for, and keeps them with the draft (FR-13)", async () => {
+    const response = await generate("1.1.1.9", { model: "claude-opus-6", effort: "high" });
+    expect((await response.json()).draft).toMatchObject({ model: "claude-opus-6", effort: "high" });
+    expect(create.mock.calls.at(-1)![0]).toMatchObject({
+      model: "claude-opus-6",
+      output_config: { effort: "high" },
+    });
+    // A page opened before the app had an effort setting sends none.
+    expect((await (await generate("1.1.1.9")).json()).draft.effort).toBe("medium");
+  });
+
+  it("refuses a model Claude doesn't offer, without asking Claude or using a draft", async () => {
+    create.mockClear();
+    const response = await generate("1.1.1.8", { model: "claude-retired-3" });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toBe("model_not_offered");
+    expect((await generate("1.1.1.8", { model: "gpt-5" })).status).toBe(400);
+    expect((await generate("1.1.1.8", { effort: "max" })).status).toBe(400);
+    expect(create).not.toHaveBeenCalled();
+    expect(await usage("1.1.1.8")).toMatchObject({ remaining: 3 });
+  });
+
+  it("suggests a lower effort when Claude takes too long", async () => {
+    const slow = () => create.mockRejectedValueOnce(new Anthropic.APIConnectionTimeoutError());
+    slow();
+    const { message } = await (await generate("1.1.1.7", { effort: "high" })).json();
+    expect(message).toBe("Claude took too long to answer. Try again, or pick a lower effort.");
+    slow();
+    expect((await (await generate("1.1.1.7", { effort: "low" })).json()).message).not.toMatch(
+      /effort/,
+    );
+  });
+
   it("creates a draft with the assembled email (FR-17, acceptance 2)", async () => {
     const response = await generate("1.1.1.1");
     expect(response.status).toBe(201);

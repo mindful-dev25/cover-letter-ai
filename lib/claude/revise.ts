@@ -1,9 +1,11 @@
-import type { ClaudeModel, OutputType } from "@/lib/schemas/draft";
+import type { ClaudeModel, Effort, OutputType } from "@/lib/schemas/draft";
 import { writeLetter, type GeneratedLetter } from "./generate";
 import { buildReviseMessage } from "./prompts";
 
 export type ReviseInput = {
   model: ClaudeModel;
+  /** How much Claude thinks; the default when left out. */
+  effort?: Effort;
   outputType: OutputType;
   /** Null when the resume was deleted after the draft was written. */
   resumeText: string | null;
@@ -24,6 +26,7 @@ export function reviseLetter(input: ReviseInput, now = Date.now): Promise<Genera
   return writeLetter(
     {
       model: input.model,
+      effort: input.effort,
       outputType: input.outputType,
       sources: {
         resumeText: input.resumeText,

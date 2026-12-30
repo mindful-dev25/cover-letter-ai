@@ -112,6 +112,28 @@ function message(model: string, text: string, stopReason: string) {
   };
 }
 
+const yes = { supported: true };
+const capabilities = {
+  structured_outputs: yes,
+  effort: { supported: true, low: yes, medium: yes, high: yes, xhigh: yes, max: yes },
+};
+/** What Claude's Models API lists. "Opus 9" stands for a model newer than the app. */
+const MODELS = [
+  ["claude-opus-9", "Claude Opus 9", "2029-01-01"],
+  ["claude-sonnet-5-6", "Claude Sonnet 5.6", "2026-12-21"],
+  ["claude-opus-5-6", "Claude Opus 5.6", "2026-12-21"],
+  ["claude-haiku-5-5", "Claude Haiku 5.5", "2026-10-07"],
+  ["claude-sonnet-5-5", "Claude Sonnet 5.5", "2026-09-28"],
+  ["claude-opus-5-5", "Claude Opus 5.5", "2026-09-21"],
+].map(([id, name, released]) => ({
+  type: "model",
+  id,
+  display_name: name,
+  created_at: `${released}T00:00:00Z`,
+  lifecycle: "active",
+  capabilities,
+}));
+
 /** The default humanized body; the trailing newline checks that the app tidies it. */
 const HUMANIZED_BODY =
   "At Brightpath Labs I rebuilt the customer dashboard in React and TypeScript, and pages now load 40% faster. I want to bring that same care for fast, accessible interfaces to your team. I'd love to help your customers feel the difference too.\n";
@@ -200,6 +222,11 @@ const server = createServer(async (req, res) => {
     if (path === "/check-user-credits" && req.method === "GET") {
       record(null);
       return send(res, 200, { baseCredits: 1000, boostCredits: 500, credits: 1500 });
+    }
+
+    if (path === "/v1/models" && req.method === "GET") {
+      const [first, last] = [MODELS[0]!.id, MODELS.at(-1)!.id];
+      return send(res, 200, { data: MODELS, has_more: false, first_id: first, last_id: last });
     }
 
     if (path === "/v1/messages" && req.method === "POST") {

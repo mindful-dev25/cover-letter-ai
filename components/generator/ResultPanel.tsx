@@ -10,12 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { postJson } from "@/lib/http/client";
 import { splitLetter } from "@/lib/letter/split";
 import { humanizePair, shownVersion } from "@/lib/letter/versions";
-import {
-  CLAUDE_MODELS,
-  OUTPUT_TYPE_LABELS,
-  type Draft,
-  type UsageStatus,
-} from "@/lib/schemas/draft";
+import { modelLabel, OUTPUT_TYPE_LABELS, type Draft, type UsageStatus } from "@/lib/schemas/draft";
 import { cn } from "@/lib/utils";
 import { ExportButtons } from "./ExportButtons";
 import { FeedbackBox } from "./FeedbackBox";
@@ -25,8 +20,6 @@ import { QuestionsPanel } from "./QuestionsPanel";
 import { isHumanizing, type HumanizeState } from "./useHumanize";
 import { useDraftEditor } from "./useDraftEditor";
 import { VersionHistory } from "./VersionHistory";
-
-const modelLabel = (id: string) => CLAUDE_MODELS.find((m) => m.id === id)?.label ?? id;
 
 export type VersionView = "humanized" | "original";
 export type Flush = () => Promise<string | null>;

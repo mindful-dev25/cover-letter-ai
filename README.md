@@ -66,14 +66,17 @@ Open **Generator** (the home page).
 3. **Output type**:
    - **Cover letter**: "Dear …," then the body, the portfolio line and "Sincerely," with your name.
    - **Email**: a subject line, "Hi …," then the body, the portfolio line and "Thank you," with your name.
-4. **Claude model**: **Opus 5.5** (the default) writes best; **Sonnet 5.5** and **Haiku 5.5** are faster and cheaper.
+4. **Claude model** and **Effort**:
+   - The model list comes from Claude itself, newest first, so new models appear on their own, within about an hour. **Opus 5.5** is the default. Sonnet and Haiku models are cheaper, Fable models cost more ([prices](https://platform.claude.com/docs/en/about-claude/pricing)). Some models, such as Opus 5.6 and Fable, need an Anthropic account that keeps data for 30 days. That is the standard; an account with zero data retention gets an error.
+   - Effort is how much Claude thinks before it writes: **Low**, **Medium** (the default) or **High**. More effort takes longer and costs more. If a draft takes too long, pick a lower one.
+   - A draft keeps its model and effort for its revisions, its answers and the review of humanized text.
 5. **Humanize with Undetectable AI** (optional): rewrites the body so it reads less like AI text. Pick a mode:
    - **Basic** (the default): a light rewrite that stays closest to the draft. In our [tests](docs/quality.md) it garbled the fewest sentences.
    - **Stealth**: passes most AI detectors.
    - **Undetectable**: the strongest rewrite, a little slower.
-6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. Rewritten sentences can read more like AI text to a detector again. If a text can't be saved, the Claude draft stays and a note says why.
+6. Click **Generate**. Claude writes the draft in about 15 seconds with medium effort; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. Rewritten sentences can read more like AI text to a detector again. If a text can't be saved, the Claude draft stays and a note says why.
 
-The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model and humanizer choices are remembered for next time.
+The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model, effort and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 
@@ -141,7 +144,7 @@ Humanizing answers uses Undetectable AI credits for every answer, just like the 
 - **Drafts today**: your daily limit and how much of it is left (logged in: unlimited).
 - **Undetectable AI credits**: the humanizer balance, with **Refresh** (logged in only).
 - **API keys**: whether each key is set on the server. Keys are never shown or entered here; set them as environment variables (see [Environment variables](#environment-variables)).
-- **Defaults**: the output type, Claude model and humanizer mode the Generator starts with. They are saved in this browser.
+- **Defaults**: the output type, Claude model, effort and humanizer mode the Generator starts with. They are saved in this browser.
 - **Your writing voice** (optional): paste a few sentences you wrote yourself, such as an email, and Claude writes new drafts, their revisions and the answers to application questions in that style. It takes only the style, never facts. The sample is saved in this browser, sent to Claude, and kept with each draft you write with it. Humanizing rewrites the text, so less of your style is left when it's on.
 
 ### 10. Use it on a phone
