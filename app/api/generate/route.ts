@@ -56,6 +56,7 @@ export const POST = withErrors(async (request: Request) => {
     company: letter.company,
     role: letter.role,
     contactName: letter.contactName,
+    openingWords: letter.openingWords,
     outputType: input.outputType,
     model: input.model,
     humanize: input.humanize,
@@ -65,6 +66,7 @@ export const POST = withErrors(async (request: Request) => {
         id: versionId,
         kind: "generated",
         subject: letter.subject,
+        subjectOptions: letter.subjectOptions,
         body: letter.body,
         fullText: assembleLetter({
           outputType: input.outputType,

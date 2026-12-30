@@ -175,6 +175,30 @@ test("saves manual edits automatically as one version (FR-32, FR-33, acceptance 
   ]);
 });
 
+test("offers other subjects for an email and saves the one picked (FR-62)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Job description").fill(JOB);
+  await page.getByRole("radio", { name: "Email" }).click();
+  await page.getByRole("button", { name: "Generate", exact: true }).click();
+  const subject = page.getByLabel("Subject", { exact: true });
+  await expect(subject).toHaveValue("Application for Senior Frontend Engineer – Acme");
+  const others = page.getByRole("group", { name: "Or use one of these:" });
+  await expect(others.getByRole("button")).toHaveCount(2);
+
+  const picked = "Senior Frontend Engineer: pages 40% faster";
+  await others.getByRole("button", { name: picked }).click();
+  await expect(subject).toHaveValue(picked);
+  // The first subject is now among the others, so nothing is lost.
+  await expect(
+    others.getByRole("button", { name: "Application for Senior Frontend Engineer – Acme" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("save-status")).toHaveText("Saved");
+  await page.reload();
+  await expect(subject).toHaveValue(picked);
+  await expect(others.getByRole("button")).toHaveCount(2);
+});
+
 test("views and restores an older version (FR-34, acceptance 6)", async ({ page }) => {
   await generate(page);
   await reviseWith(page, "Mention my React Native experience");

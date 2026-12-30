@@ -9,11 +9,12 @@ import { splitSentences } from "@/lib/text/sentences";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { buildSubmitRequest, normalizeHumanizedBody } from "@/lib/undetectable/options";
 import { CASES, type QualityCase } from "./cases";
+import { compare, comparisonSummary } from "./compare";
 import { judge, SCORES, type Judgement } from "./judge";
 import { localCases } from "./local";
 
 const OUT_DIR = ".data/quality";
-const AT_ONCE = 8;
+const AT_ONCE = 16;
 
 type Letter = Awaited<ReturnType<typeof generateLetter>>;
 type Stage = { subject: string | null; body: string; judgement?: Judgement };
@@ -26,7 +27,8 @@ type CaseResult = {
   /** Why the humanized text couldn't be used; the applicant would see Claude's draft. */
   reviewError: string | null;
   seconds: { generate: number; humanize: number; review: number };
-  stages: { claude: Stage; raw: Stage; final: Stage };
+  /** Only `claude` with --drafts-only. */
+  stages: { claude: Stage; raw?: Stage; final?: Stage };
 };
 type Run = { label: string; date: string; results: CaseResult[] };
 
@@ -35,7 +37,10 @@ const HELP = `Usage: npm run quality -- <label> [options]
   --only <ids>    only these cases, comma separated
   --reuse <label> take the Claude drafts and humanized texts of an earlier run, and only
                   check and score them again (no Undetectable AI credits)
+  --drafts-only   only Claude's drafts, without humanizing (no Undetectable AI credits)
+  --times <n>     do every case n times, for scores that depend less on chance
   --no-judge      don't score, only write the texts
+  --versus <label> compare the texts with an earlier run's, side by side; works with --show too
   --show          only print the summary of an earlier run again`;
 
 async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
@@ -58,12 +63,17 @@ async function humanize(body: string, c: QualityCase): Promise<string> {
 async function runCase(
   c: QualityCase,
   earlier: CaseResult | undefined,
-  score: boolean,
+  { score, draftsOnly }: { score: boolean; draftsOnly: boolean },
 ): Promise<CaseResult> {
   const seconds = { generate: 0, humanize: 0, review: 0 };
   let letter = earlier?.letter;
   if (!letter) {
     [letter, seconds.generate] = await timed(() => generateLetter({ model: DEFAULT_MODEL, ...c }));
+  }
+  const claude: Stage = { subject: letter.subject, body: letter.body };
+  if (draftsOnly) {
+    if (score) claude.judgement = await judge(c, claude);
+    return { id: c.id, letter, raw: "", fixes: [], reviewError: null, seconds, stages: { claude } };
   }
   let raw = earlier?.raw;
   if (!raw) [raw, seconds.humanize] = await timed(() => humanize(letter.body, c));
@@ -77,7 +87,14 @@ async function runCase(
         model: DEFAULT_MODEL,
         resumeText: c.resumeText,
         jobDescription: c.jobDescription,
-        texts: [{ original: letter.body, humanized: raw, maxWords: MAX_BODY_WORDS }],
+        texts: [
+          {
+            original: letter.body,
+            humanized: raw,
+            maxWords: MAX_BODY_WORDS,
+            openingWords: letter.openingWords,
+          },
+        ],
         subject: letter.subject,
         trustOriginal: false,
       }),
@@ -93,14 +110,14 @@ async function runCase(
   }
 
   const stages = {
-    claude: { subject: letter.subject, body: letter.body } as Stage,
+    claude,
     raw: { subject: letter.subject, body: raw } as Stage,
     final,
   };
   if (score) {
     // Texts taken from an earlier run keep their scores.
     stages.claude.judgement = earlier?.stages.claude.judgement;
-    stages.raw.judgement = earlier?.stages.raw.judgement;
+    stages.raw.judgement = earlier?.stages.raw?.judgement;
     await Promise.all(
       Object.values(stages).map(async (stage) => (stage.judgement ??= await judge(c, stage))),
     );
@@ -131,21 +148,28 @@ function untouched(raw: string, final: string): number {
 
 /** Average scores per stage, with the number of serious problems and the length. */
 function summary({ results }: Run): string {
-  const rows = (["claude", "raw", "final"] as const).map((name) => {
-    const stages = results.map((r) => r.stages[name]);
+  const rows = (["claude", "raw", "final"] as const).flatMap((name) => {
+    const stages = results.flatMap((r) => r.stages[name] ?? []);
+    if (stages.length === 0) return [];
     const judged = stages.flatMap((s) => (s.judgement ? [s.judgement] : []));
     const serious = judged.flatMap((j) => j.problems.filter((p) => p.serious)).length;
     return `| ${name} | ${SCORES.map((s) => mean(judged.map((j) => j[s]))).join(" | ")} | ${serious} | ${mean(stages.map((s) => countWords(s.body)))} |`;
   });
-  const wording = (name: "raw" | "final") =>
-    mean(results.map((r) => copied(r.stages[name].body, r.stages.claude.body)));
-  return [
+  const humanized = results.flatMap(({ raw, stages: { claude, final } }) =>
+    final ? [{ claude: claude.body, raw, final: final.body }] : [],
+  );
+  const wording = (name: "raw" | "final") => mean(humanized.map((t) => copied(t[name], t.claude)));
+  const table = [
     `| text | ${SCORES.join(" | ")} | serious problems | words |`,
     `|---|${"---|".repeat(SCORES.length + 2)}`,
     ...rows,
+  ];
+  if (humanized.length === 0) return table.join("\n");
+  return [
+    ...table,
     "",
     `Wording shared with Claude's draft: ${wording("raw")}% before the review, ${wording("final")}% after.`,
-    `Sentences left as Undetectable wrote them: ${mean(results.map((r) => untouched(r.raw, r.stages.final.body)))}%.`,
+    `Sentences left as Undetectable wrote them: ${mean(humanized.map((t) => untouched(t.raw, t.final)))}%.`,
   ].join("\n");
 }
 
@@ -167,6 +191,25 @@ function report(run: Run): string {
   return `# ${run.label} (${run.date})\n\n${summary(run)}\n\n${parts.join("\n\n")}\n`;
 }
 
+/** The run's last texts against an earlier run's, case by case. */
+async function comparisonWith(run: Run, before: Run, cases: QualityCase[]): Promise<string> {
+  const pairs = run.results.flatMap((r) => {
+    const c = cases.find((x) => x.id === r.id);
+    const old = before.results.find((x) => x.id === r.id)?.stages;
+    if (!c || !old) return [];
+    // Compare like with like: final texts, or drafts when either run has only those.
+    const both = old.final && r.stages.final;
+    return [
+      { c, old: both ? old.final! : old.claude, next: both ? r.stages.final! : r.stages.claude },
+    ];
+  });
+  const results = await Promise.all(
+    pairs.map(async ({ c, old, next }) => ({ id: c.id, ...(await compare(c, old, next)) })),
+  );
+  const details = results.map((r) => `- ${r.id}: overall ${r.result.overall}. ${r.why}`);
+  return `${run.label} against ${before.label}:\n${comparisonSummary(results.map((r) => r.result))}\n\n${details.join("\n")}`;
+}
+
 export async function main(argv: string[]) {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -175,7 +218,10 @@ export async function main(argv: string[]) {
       local: { type: "boolean", default: false },
       only: { type: "string" },
       reuse: { type: "string" },
+      "drafts-only": { type: "boolean", default: false },
+      times: { type: "string", default: "1" },
       "no-judge": { type: "boolean", default: false },
+      versus: { type: "string" },
       show: { type: "boolean", default: false },
     },
   });
@@ -185,17 +231,24 @@ export async function main(argv: string[]) {
     process.exitCode = 1;
     return;
   }
-  if (values.show) {
-    console.log(summary(JSON.parse(readFileSync(`${OUT_DIR}/${label}.json`, "utf8")) as Run));
-    return;
-  }
+  const load = (name: string) => JSON.parse(readFileSync(`${OUT_DIR}/${name}.json`, "utf8")) as Run;
   const only = values.only?.split(",");
-  const cases = [...CASES, ...(values.local ? localCases() : [])].filter(
-    (c) => !only || only.includes(c.id),
-  );
-  const earlier = values.reuse
-    ? (JSON.parse(readFileSync(`${OUT_DIR}/${values.reuse}.json`, "utf8")) as Run).results
-    : [];
+  const times = Math.max(1, Number.parseInt(values.times, 10) || 1);
+  const cases = [...CASES, ...(values.local ? localCases() : [])]
+    .filter((c) => !only || only.includes(c.id))
+    .flatMap((c) =>
+      Array.from({ length: times }, (_, i) => (i === 0 ? c : { ...c, id: `${c.id}-${i + 1}` })),
+    );
+  const options = { score: !values["no-judge"], draftsOnly: values["drafts-only"] };
+  const versus = async (run: Run) => {
+    if (values.versus) console.log(`\n${await comparisonWith(run, load(values.versus), cases)}`);
+  };
+  if (values.show) {
+    const run = load(label);
+    console.log(summary(run));
+    return versus(run);
+  }
+  const earlier = values.reuse ? load(values.reuse).results : [];
 
   const run: Run = { label, date: new Date().toISOString().slice(0, 10), results: [] };
   const queue = [...cases];
@@ -205,7 +258,7 @@ export async function main(argv: string[]) {
         const current = c;
         try {
           const before = earlier.find((r) => r.id === current.id);
-          run.results.push(await runCase(current, before, !values["no-judge"]));
+          run.results.push(await runCase(current, before, options));
           console.log(`done: ${current.id}`);
         } catch (error) {
           console.error(`failed: ${current.id}: ${error instanceof Error ? error.message : error}`);
@@ -219,4 +272,5 @@ export async function main(argv: string[]) {
   writeFileSync(`${OUT_DIR}/${label}.json`, JSON.stringify(run, null, 2));
   writeFileSync(`${OUT_DIR}/${label}.md`, report(run));
   console.log(`\n${summary(run)}\n\nTexts: ${OUT_DIR}/${label}.md`);
+  await versus(run);
 }

@@ -73,7 +73,7 @@ Open **Generator** (the home page).
    - **Undetectable**: the strongest rewrite, a little slower.
 6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. If a text can't be saved, the Claude draft stays and a note says why.
 
-The body is always short: 3 warm, friendly sentences (60 words at most). It opens with the most striking thing in your resume for this job and ties it to something particular about the company, so it couldn't have come from another applicant. An email's subject does the same: the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, unusual habits), the more memorable the draft. The output type, model and humanizer choices are remembered for next time.
+The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model and humanizer choices are remembered for next time.
 
 ### 4. Read, edit and export the result
 
@@ -82,7 +82,7 @@ The body is always short: 3 warm, friendly sentences (60 words at most). It open
 The **Result** panel shows the company and role Claude found, the output type and model, and the draft:
 
 - **Claude original / Humanized**: when humanizing is on, switch between the two versions of the body. Only the body is humanized; the greeting, portfolio line and sign-off stay as they are.
-- **Subject** (emails only) and **Letter**: edit them directly, then click **Save**. Your edit is saved as a new version.
+- **Subject** (emails only) and **Letter**: edit them directly, then click **Save**. Your edit is saved as a new version. Under the subject are two others to choose from; click one to use it.
 - Export with the buttons under the letter:
 
   ![The export buttons](docs/screenshots/export.png)

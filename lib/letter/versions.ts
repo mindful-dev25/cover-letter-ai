@@ -32,6 +32,7 @@ export function buildHumanizedVersion(
     id: crypto.randomUUID(),
     kind: "humanized",
     subject: source.subject,
+    subjectOptions: source.subjectOptions,
     body,
     fullText: replaceBody(source.fullText, body) ?? assemble(draft, body),
     feedback: null,
@@ -45,14 +46,35 @@ export function buildHumanizedVersion(
 /** Whether Claude wrote this version's subject, so the applicant didn't type it (FR-59). */
 export const claudeWroteSubject = (draft: Draft, version: DraftVersion): boolean =>
   draft.versions.some(
-    (v) => (v.kind === "generated" || v.kind === "revised") && v.subject === version.subject,
+    (v) =>
+      (v.kind === "generated" || v.kind === "revised") &&
+      [v.subject, ...(v.subjectOptions ?? [])].includes(version.subject),
   );
+
+/** The version with a corrected subject, also in its place among the options (FR-59, FR-62). */
+export const withSubject = (version: DraftVersion, subject: string): DraftVersion => ({
+  ...version,
+  subject,
+  subjectOptions: version.subjectOptions?.map((s) => (s === version.subject ? subject : s)),
+});
+
+/**
+ * Whether the text can hold facts the resume doesn't: the applicant gave feedback, or changed
+ * the letter itself and not just its subject.
+ */
+export const applicantAddedFacts = (draft: Draft): boolean =>
+  draft.versions.some((v) => {
+    if (v.feedback) return true;
+    if (v.kind !== "edited") return false;
+    const source = draft.versions.find((s) => s.id === v.sourceVersionId);
+    return v.fullText !== source?.fullText;
+  });
 
 /** A feedback revision of `source` (FR-29, FR-31). The letter is assembled again around it. */
 export function buildRevisedVersion(
   draft: Draft,
   source: DraftVersion,
-  letter: { subject: string | null; body: string },
+  letter: { subject: string | null; subjectOptions?: string[]; body: string },
   feedback: string,
   now = new Date(),
 ): DraftVersion {
@@ -60,6 +82,7 @@ export function buildRevisedVersion(
     id: crypto.randomUUID(),
     kind: "revised",
     subject: draft.outputType === "email" ? letter.subject : null,
+    subjectOptions: draft.outputType === "email" ? letter.subjectOptions : undefined,
     body: letter.body,
     fullText: assemble(draft, letter.body),
     feedback,
@@ -83,6 +106,7 @@ export function buildEditedVersion(
     id: crypto.randomUUID(),
     kind: "edited",
     subject: draft.outputType === "email" ? edit.subject : null,
+    subjectOptions: source.subjectOptions,
     body: extractBody(edit.fullText),
     fullText: edit.fullText,
     feedback: null,

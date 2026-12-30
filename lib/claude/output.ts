@@ -1,14 +1,42 @@
 import { z } from "zod";
 import { QUESTION_LIMITS, type OutputType } from "@/lib/schemas/draft";
 import { countWords } from "@/lib/text/limits";
+import { unknownFacts } from "@/lib/text/facts";
 import { splitSentences } from "@/lib/text/sentences";
 
-/** JSON schema for `output_config.format` (FR-19, FR-20, CL-4). */
+/**
+ * JSON schema for `output_config.format` (FR-19, FR-20, CL-4). Claude fills the fields in this
+ * order, so it settles what the job needs and what proves it before it writes a word (FR-61).
+ */
 export const LETTER_OUTPUT_JSON_SCHEMA = {
   type: "object",
   properties: {
-    subject: { type: "string", description: "Email subject line; empty for cover letters." },
+    job_need: {
+      type: "string",
+      description: "The main thing this hire will do or fix, in one plain sentence.",
+    },
+    instructions: {
+      type: "array",
+      items: { type: "string" },
+      description: "What the job description tells applicants to put in what they write, or [].",
+    },
+    opening_words: {
+      type: "string",
+      description:
+        "The exact words the job description says the application must start with, or empty.",
+    },
+    evidence: {
+      type: "array",
+      items: { type: "string" },
+      description: "One or two passages that prove it, copied word for word from the resume.",
+    },
     body: { type: "string", description: "The 3 sentence body only." },
+    subject: { type: "string", description: "Email subject line; empty for cover letters." },
+    other_subjects: {
+      type: "array",
+      items: { type: "string" },
+      description: "Two different subject lines to choose from; [] for cover letters.",
+    },
     company: { type: "string", description: "Hiring company from the job description, or empty." },
     role: { type: "string", description: "Job title from the job description, or empty." },
     contact_name: {
@@ -21,7 +49,19 @@ export const LETTER_OUTPUT_JSON_SCHEMA = {
       description: "Questions the application asks the applicant to answer, word for word.",
     },
   },
-  required: ["subject", "body", "company", "role", "contact_name", "questions"],
+  required: [
+    "job_need",
+    "instructions",
+    "opening_words",
+    "evidence",
+    "body",
+    "subject",
+    "other_subjects",
+    "company",
+    "role",
+    "contact_name",
+    "questions",
+  ],
   additionalProperties: false,
 } as const;
 
@@ -31,15 +71,20 @@ export const ClaudeLetterSchema = z.object({
   company: z.string(),
   role: z.string(),
   contact_name: z.string(),
-  // Older answers (and the test mocks) may leave it out.
+  // Older answers (and the test mocks) may leave these out.
   questions: z.array(z.string()).default([]),
+  other_subjects: z.array(z.string()).default([]),
+  opening_words: z.string().default(""),
+  evidence: z.array(z.string()).default([]),
 });
-/** Input type, so callers and tests may leave `questions` out. */
+/** Input type, so callers and tests may leave the fields with a default out. */
 export type ClaudeLetter = z.input<typeof ClaudeLetterSchema>;
 
 export const MAX_SUBJECT_CHARS = 80;
 /** The subject length Claude is asked for: fits an inbox, and leaves headroom before the check. */
 export const TARGET_SUBJECT_CHARS = 60;
+/** Subjects to choose from, the one Claude prefers included (FR-62). */
+export const MAX_SUBJECT_OPTIONS = 3;
 /** The length Claude aims for, and the most it is asked to write (FR-15). */
 export const TARGET_BODY_WORDS = 50;
 export const MAX_BODY_WORDS = 60;
@@ -111,12 +156,79 @@ export function findOutputProblems(output: ClaudeLetter, outputType: OutputType)
   return problems;
 }
 
+/** What a letter is written from, to compare it with. */
+export type LetterSources = {
+  resumeText: string | null;
+  jobDescription: string;
+  /** For a revision: the current letter and the feedback, which can add true facts. */
+  other?: string;
+};
+
+/** Letters and digits only, so line breaks, bullets and curly quotes don't matter. */
+const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+const MAX_OPENING_CHARS = 80;
+
+/**
+ * The words the application must start with (FR-61), or null. Only words that are really in the
+ * job description count: they are put in the applicant's mouth, so a mistake would show.
+ */
+export function openingWords(output: ClaudeLetter, jobDescription: string): string | null {
+  const words = (output.opening_words ?? "").trim().replace(/^["'“‘]+|["'”’.,:]+$/g, "");
+  const usable =
+    bare(words) &&
+    words.length <= MAX_OPENING_CHARS &&
+    !containsUrl(words) &&
+    bare(jobDescription).includes(bare(words));
+  return usable ? words : null;
+}
+
+export const startsWithWords = (text: string, words: string): boolean =>
+  bare(text).startsWith(bare(words));
+
+/**
+ * Flaws a program can find by comparing the letter with its sources (FR-61). Worth asking Claude
+ * again, but not worth failing a draft for: "six years" may be worked out from dates.
+ */
+export function findOutputFlaws(output: ClaudeLetter, sources: LetterSources): string[] {
+  const flaws: string[] = [];
+  const { resumeText, jobDescription, other = "" } = sources;
+  const opening = openingWords(output, jobDescription);
+  if (opening && !startsWithWords(output.body, opening)) {
+    flaws.push(`the job description says to start with "${opening}", but the body doesn't`);
+  }
+  if (output.body.includes("—")) flaws.push("the body has an em dash");
+  if (!resumeText) return flaws;
+  const known = [resumeText, jobDescription, other];
+  const unknown = unknownFacts(`${output.subject}\n${output.body}`, known);
+  if (unknown.length > 0) {
+    flaws.push(`${unknown.join(", ")} is in neither the resume nor the job description`);
+  }
+  const resume = bare(resumeText);
+  if ((output.evidence ?? []).some((quote) => !resume.includes(bare(quote)))) {
+    flaws.push('"evidence" must be copied word for word from the resume');
+  }
+  return flaws;
+}
+
 const clean = (value: string) => value.trim().replace(/\s+/g, " ") || null;
 
 /** Tidies the fields the app stores (FR-19). The subject is dropped for cover letters. */
-export function normalizeOutput(output: ClaudeLetter, outputType: OutputType) {
+export function normalizeOutput(
+  output: ClaudeLetter,
+  outputType: OutputType,
+  jobDescription: string,
+) {
+  const subject = outputType === "email" ? clean(output.subject) : null;
   return {
-    subject: outputType === "email" ? clean(output.subject) : null,
+    subject,
+    // The subject and the others to choose from (FR-62), without ones that are too long.
+    subjectOptions: subject
+      ? [...new Set([subject, ...(output.other_subjects ?? []).flatMap((s) => clean(s) ?? [])])]
+          .filter((s) => s.length <= MAX_SUBJECT_CHARS)
+          .slice(0, MAX_SUBJECT_OPTIONS)
+      : [],
+    openingWords: openingWords(output, jobDescription),
     body: output.body
       .trim()
       .replace(/[ \t]+/g, " ")

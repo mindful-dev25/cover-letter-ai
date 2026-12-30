@@ -23,6 +23,11 @@ export function reviseLetter(input: ReviseInput, now = Date.now): Promise<Genera
     {
       model: input.model,
       outputType: input.outputType,
+      sources: {
+        resumeText: input.resumeText,
+        jobDescription: input.jobDescription,
+        other: `${input.currentSubject ?? ""}\n${input.currentText}\n${input.feedback}`,
+      },
       buildMessage: (problems) => buildReviseMessage({ ...input, problems }),
     },
     now,

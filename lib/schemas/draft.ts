@@ -127,6 +127,8 @@ export const DraftVersionSchema = z.object({
    * Null for `generated` and for records saved before Phase 4.
    */
   sourceVersionId: z.uuid().nullable().default(null),
+  /** For emails: subjects Claude wrote to choose from, the first one included (FR-62). */
+  subjectOptions: z.array(z.string()).optional(),
   /** For `humanized`; missing on other kinds and on records saved before FR-60. */
   review: HumanizeReviewSchema.optional(),
   createdAt: isoDate,
@@ -173,6 +175,8 @@ export const DraftSchema = z.object({
   humanize: HumanizeSettingsSchema,
   currentVersionId: z.uuid(),
   versions: z.array(DraftVersionSchema).min(1),
+  /** Words the job description says the application must start with (FR-61). */
+  openingWords: nullableText.optional(),
   /** Application questions and answers; drafts saved before them have none. */
   questions: z.array(DraftQuestionSchema).default([]),
   createdAt: isoDate,

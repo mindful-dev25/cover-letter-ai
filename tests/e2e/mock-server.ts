@@ -41,6 +41,12 @@ function defaultOutput(request: { system?: string; messages?: Array<{ content: s
   const contact = /Hiring manager:\s*([A-Z][a-z]+ [A-Z][a-z]+)/.exec(prompt)?.[1] ?? "";
   return {
     subject: isEmail ? "Application for Senior Frontend Engineer – Acme" : "",
+    other_subjects: isEmail
+      ? [
+          "Senior Frontend Engineer: pages 40% faster",
+          "Senior Frontend Engineer: React and mentoring",
+        ]
+      : [],
     body: prompt.includes("<feedback>") ? REVISED_BODY : BODY,
     company: "Acme",
     role: "Senior Frontend Engineer",

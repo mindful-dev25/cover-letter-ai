@@ -6,7 +6,13 @@ import { jsonError } from "@/lib/http/errors";
 import { withErrors } from "@/lib/http/handler";
 import { parseJsonBody, requireViewer } from "@/lib/http/route";
 import { extractBody } from "@/lib/letter/split";
-import { buildHumanizedVersion, claudeWroteSubject, withNewVersion } from "@/lib/letter/versions";
+import {
+  applicantAddedFacts,
+  buildHumanizedVersion,
+  claudeWroteSubject,
+  withNewVersion,
+  withSubject,
+} from "@/lib/letter/versions";
 import { draftRepoFor } from "@/lib/repos/drafts";
 import { resumeRepoFor } from "@/lib/repos/resumes";
 import { claudeModelOf, HumanizeRequestSchema, type HumanizeReviewed } from "@/lib/schemas/draft";
@@ -70,9 +76,16 @@ export const POST = withErrors(
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,
         // A body the applicant made longer by hand may stay that long.
-        texts: [{ original, humanized, maxWords: Math.max(MAX_BODY_WORDS, countWords(original)) }],
+        texts: [
+          {
+            original,
+            humanized,
+            maxWords: Math.max(MAX_BODY_WORDS, countWords(original)),
+            openingWords: draft.openingWords,
+          },
+        ],
         subject: claudeWroteSubject(draft, source) ? source.subject : null,
-        trustOriginal: draft.versions.some((v) => v.kind === "edited" || v.feedback),
+        trustOriginal: applicantAddedFacts(draft),
         totalBudgetMs: CLAUDE_SETTINGS.totalBudgetMs - (Date.now() - started),
       });
     } catch (error) {
@@ -94,7 +107,7 @@ export const POST = withErrors(
     if (latest.versions.some((v) => v.undetectableDocumentId === docId)) return done(latest);
     const version = buildHumanizedVersion(
       latest,
-      review.subject.fixes.length > 0 ? { ...source, subject: review.subject.text } : source,
+      review.subject.fixes.length > 0 ? withSubject(source, review.subject.text!) : source,
       body.text,
       docId,
       { rawText: humanized, fixes: [...body.fixes, ...review.subject.fixes] },

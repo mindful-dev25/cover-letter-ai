@@ -9,14 +9,23 @@ import type { DraftEditor } from "./useDraftEditor";
 type Props = {
   outputType: OutputType;
   editor: DraftEditor;
+  /** Subjects Claude wrote, to switch between (FR-62). */
+  subjectOptions?: string[];
   readOnly: boolean;
   /** Buttons shown next to Save, such as Humanize. */
   actions?: ReactNode;
 };
 
 /** Editable subject (emails) and letter text, plain text only (FR-32), with Save (FR-33). */
-export function LetterEditor({ outputType, editor, readOnly, actions }: Props) {
+export function LetterEditor({
+  outputType,
+  editor,
+  subjectOptions = [],
+  readOnly,
+  actions,
+}: Props) {
   const { values, change, dirty, status, error, savedAt } = editor;
+  const otherSubjects = subjectOptions.filter((s) => s !== values.subject.trim());
   const statusText =
     status === "saving"
       ? "Saving…"
@@ -37,6 +46,30 @@ export function LetterEditor({ outputType, editor, readOnly, actions }: Props) {
             readOnly={readOnly}
             onChange={(e) => change({ subject: e.target.value })}
           />
+          {otherSubjects.length > 0 && (
+            <div
+              role="group"
+              aria-labelledby="other-subjects"
+              className="flex flex-col items-start gap-1"
+            >
+              <p id="other-subjects" className="text-xs text-muted-foreground">
+                Or use one of these:
+              </p>
+              {otherSubjects.map((subject) => (
+                <Button
+                  key={subject}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={readOnly}
+                  className="h-auto max-w-full py-1 text-left font-normal whitespace-normal"
+                  onClick={() => change({ subject })}
+                >
+                  {subject}
+                </Button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       <div className="flex flex-col gap-1.5">

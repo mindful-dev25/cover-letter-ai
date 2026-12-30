@@ -203,6 +203,7 @@ export function ResultPanel(props: Props) {
       <LetterEditor
         outputType={draft.outputType}
         editor={editor}
+        subjectOptions={shown?.subjectOptions}
         readOnly={working}
         actions={
           offerHumanize && (

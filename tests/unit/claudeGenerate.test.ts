@@ -26,7 +26,7 @@ const reply = (json: unknown, stop_reason = "end_turn") => ({
 const input = {
   model: "claude-opus-5-5" as const,
   outputType: "email" as const,
-  resumeText: "Alex Example, Senior Frontend Engineer",
+  resumeText: "Alex Example, Senior Frontend Engineer. Cut load time by 40%.",
   jobDescription: "Acme is hiring a Frontend Engineer.",
 };
 
@@ -40,6 +40,8 @@ describe("generateLetter", () => {
     const letter = await generateLetter(input);
     expect(letter).toEqual({
       subject: good.subject,
+      subjectOptions: [good.subject],
+      openingWords: null,
       body: good.body,
       company: "Acme",
       role: "Frontend Engineer",
@@ -73,6 +75,18 @@ describe("generateLetter", () => {
     expect((await generateLetter(input)).body).toBe(good.body);
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[1]![0].messages[0].content).toMatch(/rejected because/);
+  });
+
+  it("asks once more about flaws, but keeps a usable first draft when that doesn't help", async () => {
+    const flawed = { ...good, body: good.body.replace("40%", "90%") };
+    create.mockResolvedValueOnce(reply(flawed)).mockResolvedValueOnce(reply(good));
+    expect((await generateLetter(input)).body).toBe(good.body);
+    expect(create.mock.calls[1]![0].messages[0].content).toMatch(/90 is in neither the resume/);
+
+    for (const second of [reply({ ...good, body: "Hi Jane, one." }), reply("", "refusal")]) {
+      create.mockReset().mockResolvedValueOnce(reply(flawed)).mockResolvedValueOnce(second);
+      expect((await generateLetter(input)).body).toBe(flawed.body);
+    }
   });
 
   it("gives up after the retry", async () => {

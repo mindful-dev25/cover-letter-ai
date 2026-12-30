@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  applicantAddedFacts,
   buildEditedVersion,
   buildHumanizedVersion,
   buildRestoredVersion,
   buildRevisedVersion,
   canUpdateInPlace,
+  claudeWroteSubject,
   humanizePair,
   shownVersion,
   withNewVersion,
+  withSubject,
   withUpdatedNewestVersion,
 } from "@/lib/letter/versions";
 import { DEFAULT_HUMANIZE, type Draft, type DraftVersion } from "@/lib/schemas/draft";
@@ -185,5 +188,35 @@ describe("shownVersion", () => {
     const updated = withNewVersion(draft, humanized);
     expect(shownVersion(updated, "humanized")).toBe(humanized);
     expect(shownVersion(updated, "original")).toBe(generated);
+  });
+});
+
+describe("subject options (FR-62)", () => {
+  const base = { ...generated, subject: "One", subjectOptions: ["One", "Two"] };
+  const email = { ...draft, versions: [base] };
+  const edited = (subject: string, fullText = base.fullText) =>
+    buildEditedVersion(email, base, { subject, fullText });
+
+  it("stay with humanized and edited versions, and a corrected subject takes its place", () => {
+    expect(edited("Two").subjectOptions).toEqual(["One", "Two"]);
+    expect(buildHumanizedVersion(email, base, "B.", "d", review).subjectOptions).toEqual([
+      "One",
+      "Two",
+    ]);
+    expect(withSubject(base, "Won")).toMatchObject({
+      subject: "Won",
+      subjectOptions: ["Won", "Two"],
+    });
+  });
+
+  it("count as Claude's own subject, and picking one adds no facts", () => {
+    const picked = withNewVersion(email, edited("Two"));
+    expect(claudeWroteSubject(picked, picked.versions[1]!)).toBe(true);
+    expect(applicantAddedFacts(picked)).toBe(false);
+    const typed = withNewVersion(email, edited("Hello", `${base.fullText} PS`));
+    expect(claudeWroteSubject(typed, typed.versions[1]!)).toBe(false);
+    expect(applicantAddedFacts(typed)).toBe(true);
+    const revised = buildRevisedVersion(email, base, { subject: "One", body: "B." }, "Shorter");
+    expect(applicantAddedFacts(withNewVersion(email, revised))).toBe(true);
   });
 });

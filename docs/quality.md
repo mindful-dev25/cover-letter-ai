@@ -7,6 +7,8 @@ It calls the real APIs with the keys in `.env`, so it costs a little: about 60 U
 - **Jobs:** six made-up ones in `scripts/quality/cases.ts`, each with something that has gone wrong before. `--local` adds the jobs of drafts saved in `.data/` on your computer.
 - **Scores:** Claude reads each text as a hiring manager and gives 1 to 5 for clarity (makes sense on first reading), accuracy (true to the resume and job), fit (speaks to this job and follows its instructions) and natural (reads like a person wrote it). It also lists problems; serious ones could cost the interview.
 - **Wording:** how much of Claude's wording is in the text before and after the review, and how many of Undetectable's sentences it left alone. A review that puts Claude's own sentences back would score well, but undo the humanizing.
+- **Side by side:** `--versus <label>` shows Claude the texts of two runs in pairs, without saying which is which and in both orders, and counts how often the new one is better. Use it for changes the scores are too coarse to show.
+- **Drafts only:** `--drafts-only --times 2` writes every draft twice and doesn't humanize, for changes to the first prompt.
 - **Results:** `.data/quality/<label>.md`, not committed, since they can hold a real resume.
 
 The scores come from one reading by a model, so treat a difference under about 0.3 as noise and read the texts too.
@@ -42,3 +44,17 @@ The same drafts and Undetectable texts as in the baseline, so only the last step
 - Nearly all serious problems left are about what the draft chose to say, which the review doesn't change.
 - 29% of the wording is shared with Claude's draft (34% with the old check, 6% straight from Undetectable). The first version of the review shared 54%: it put Claude's sentences back, so it now has to start from Undetectable's sentence.
 - Few of Undetectable's sentences survive untouched (18%), because most of them had something wrong. Settings that garble less are step 4.
+
+### 3. Better first drafts, 2026-12-30: final wording not measured
+
+Claude's drafts only, every job written twice (16 texts), without humanizing.
+
+| Text                            | Clarity | Accuracy | Fit  | Natural | Serious problems | Words |
+| ------------------------------- | ------- | -------- | ---- | ------- | ---------------- | ----- |
+| Old prompt                      | 4.19    | 4.25     | 3.25 | 4.06    | 10               | 59    |
+| New prompt, first version       | 4.13    | 4.31     | 3.31 | 4.00    | 9                | 63    |
+| New prompt, as it is in the app | -       | -        | -    | -       | -                | -     |
+
+- The scores can't tell the first version from the old prompt: every difference is within the noise.
+- Read side by side, the first version chose more relevant evidence (a required licence, the email a job asked about), but packed too much into a sentence and repeated phrases from the prompt. The version in the app limits a sentence to 25 words and drops those phrases.
+- That version hasn't been tried with real drafts, because the Claude API account ran out of credits. To measure it: `npm run quality -- 3b-prompt --local --drafts-only --times 2 --versus 3-old-prompt`.

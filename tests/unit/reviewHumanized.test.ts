@@ -109,6 +109,31 @@ describe("reviewHumanized", () => {
     }
   });
 
+  it("makes sure a text still starts with the words the job asks for (FR-61)", async () => {
+    const texts = [
+      {
+        ...input.texts[0]!,
+        original: `Context layer work: ${ORIGINAL}`,
+        openingWords: "context layer",
+      },
+    ];
+    const all = (first: Verdict) =>
+      reply([first, fine(2), fix(3, "I'd like to help."), fine(4)].slice(0, 3));
+    create
+      .mockResolvedValueOnce(all(fix(1, "I redid the dashboard in React.")))
+      .mockResolvedValueOnce(all(fix(1, "Context layer work is what I did.")));
+    const result = await reviewHumanized({ ...input, texts });
+    expect(sentMessage()).toContain('It must start with the words "context layer"');
+    expect(sentMessage(1)).toMatch(/doesn't start with “context layer”/);
+    expect(result.texts[0]).toMatchObject({ ok: true });
+    // Not held against a text whose original didn't start with them either.
+    create.mockResolvedValueOnce(all(fix(1, "I redid the dashboard in React.")));
+    const without = [{ ...texts[0]!, original: ORIGINAL }];
+    expect((await reviewHumanized({ ...input, texts: without })).texts[0]).toMatchObject({
+      ok: true,
+    });
+  });
+
   it("says why a text can't be used when it is still wrong the second time", async () => {
     create.mockResolvedValue(reply([fix(1, "I redid it with LangChain."), fine(2), fine(3)]));
     const { texts } = await reviewHumanized(input);

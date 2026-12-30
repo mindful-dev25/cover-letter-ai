@@ -4,7 +4,7 @@ import { lostFacts, unknownFacts } from "@/lib/text/facts";
 import { countWords } from "@/lib/text/limits";
 import { splitSentences } from "@/lib/text/sentences";
 import { lostPlaceholders } from "@/lib/undetectable/answers";
-import { containsUrl, MAX_SUBJECT_CHARS } from "./output";
+import { containsUrl, MAX_SUBJECT_CHARS, startsWithWords } from "./output";
 import { CLAUDE_SETTINGS, requestChecked } from "./structured";
 
 /**
@@ -25,6 +25,8 @@ export type TextToReview = {
   /** Most words (or characters) the text may have. */
   maxWords: number;
   maxChars?: number;
+  /** Words the job description says the application must start with (FR-61). */
+  openingWords?: string | null;
 };
 
 export type ReviewInput = {
@@ -106,7 +108,7 @@ export function buildReviewSystemPrompt(): string {
   return `You review text for a job application. Claude wrote <original>, and a tool rewrote it into <humanized> so that it sounds less like AI. The tool often garbles sentences, changes facts and drops what matters. You read every numbered sentence the way the hiring manager will, compare it with the original, the resume and the job description, and rewrite only the sentences that are wrong. The app keeps every other sentence exactly as it is.
 
 Give each sentence one verdict:
-- "makes_no_sense": someone who hasn't read the resume can't follow it on first reading. It is garbled, a fragment, a run-on that loses its thread or ungrammatical, or it uses a wrong or strange word or a mangled technical term.
+- "makes_no_sense": someone who hasn't read the resume can't follow it on first reading. It is garbled, a fragment, a run-on that loses its thread or ungrammatical, has stray brackets, or uses a wrong or strange word or a mangled technical term.
 - "wrong_fact": it says something the original and the resume don't: a changed or added fact, number, name, employer, technology, title or level of experience; something the applicant hopes to do told as done; the applicant's work credited to others; or a claim made stronger. Also anything about the company that the job description doesn't say.
 - "off_job": it misreads the job or the company, or ties the applicant to it in a way that doesn't hold.
 - "lost_meaning": something that matters in the original is gone from the whole text, or has become so vague that it no longer says anything. Mark the sentence it belongs in and put it back.
@@ -143,6 +145,9 @@ function hints(text: TextToReview, sources: readonly string[]): string[] {
       `Not in the original, the resume or the job description: ${unknown.join(", ")}. Correct ${unknown.length === 1 ? "it" : "them"}.`,
     );
   }
+  if (text.openingWords && !startsWithWords(text.humanized, text.openingWords)) {
+    found.push(`It must start with the words "${text.openingWords}", but it doesn't.`);
+  }
   const words = countWords(text.humanized);
   if (words > text.maxWords) {
     found.push(`Too long: ${words} words. It may have ${text.maxWords} at most.`);
@@ -167,6 +172,15 @@ function remainingProblems(result: string, text: TextToReview, sources: readonly
   const placeholders = lostPlaceholders(text.original, result);
   if (placeholders.length > 0) {
     problems.push(`it lost ${placeholders.join(", ")}, which you need to fill in`);
+  }
+  const { openingWords } = text;
+  // Unless the sent text didn't either, because the applicant or Claude left them out.
+  if (
+    openingWords &&
+    startsWithWords(text.original, openingWords) &&
+    !startsWithWords(result, openingWords)
+  ) {
+    problems.push(`it doesn't start with “${openingWords}”, which the job description asks for`);
   }
   const words = countWords(result);
   if (words > text.maxWords + (text.question ? 0 : EXTRA_WORDS)) {

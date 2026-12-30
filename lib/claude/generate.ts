@@ -1,9 +1,11 @@
 import type { ClaudeModel, OutputType } from "@/lib/schemas/draft";
 import {
   ClaudeLetterSchema,
+  findOutputFlaws,
   findOutputProblems,
   LETTER_OUTPUT_JSON_SCHEMA,
   normalizeOutput,
+  type LetterSources,
 } from "./output";
 import { buildGenerateMessage, buildSystemPrompt } from "./prompts";
 import { requestChecked } from "./structured";
@@ -23,6 +25,7 @@ export type GeneratedLetter = ReturnType<typeof normalizeOutput>;
 export type LetterRequest = {
   model: ClaudeModel;
   outputType: OutputType;
+  sources: LetterSources;
   /** The user message; `problems` lists what was wrong with a first attempt. */
   buildMessage: (problems?: string[]) => string;
 };
@@ -40,11 +43,12 @@ export async function writeLetter(input: LetterRequest, now = Date.now): Promise
       schema: ClaudeLetterSchema,
       buildMessage: input.buildMessage,
       findProblems: (letter) => findOutputProblems(letter, input.outputType),
+      findFlaws: (letter) => findOutputFlaws(letter, input.sources),
       what: "draft",
     },
     now,
   );
-  return normalizeOutput(output, input.outputType);
+  return normalizeOutput(output, input.outputType, input.sources.jobDescription);
 }
 
 /** A new draft: body, subject, and company, role, contact and questions from the job description. */
@@ -53,6 +57,7 @@ export function generateLetter(input: GenerateInput, now = Date.now): Promise<Ge
     {
       model: input.model,
       outputType: input.outputType,
+      sources: { resumeText: input.resumeText, jobDescription: input.jobDescription },
       buildMessage: (problems) => buildGenerateMessage({ ...input, problems }),
     },
     now,

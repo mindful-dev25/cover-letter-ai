@@ -37,6 +37,8 @@ export type CheckedRequest<T> = {
   buildMessage: (problems?: string[]) => string;
   /** What breaks the app's rules; empty when the output is usable. */
   findProblems: (output: T) => string[];
+  /** What is worth a second attempt, but not worth failing for if that doesn't fix it. */
+  findFlaws?: (output: T) => string[];
   /**
    * Return a second answer that still has problems instead of failing, for callers that can use
    * the rest of it. They check it themselves.
@@ -104,11 +106,23 @@ async function requestJson<T>(
 export async function requestChecked<T>(input: CheckedRequest<T>, now = Date.now): Promise<T> {
   const deadline = now() + (input.totalBudgetMs ?? CLAUDE_SETTINGS.totalBudgetMs);
   try {
-    let output = await requestJson(input, undefined, deadline - now());
-    let problems = input.findProblems(output);
-    if (problems.length > 0 && deadline - now() >= CLAUDE_SETTINGS.minRetryBudgetMs) {
-      output = await requestJson(input, problems, deadline - now());
+    const first = await requestJson(input, undefined, deadline - now());
+    let problems = input.findProblems(first);
+    const flaws = input.findFlaws?.(first) ?? [];
+    const usable = problems.length === 0;
+    if (usable && flaws.length === 0) return first;
+
+    let output = first;
+    if (deadline - now() >= CLAUDE_SETTINGS.minRetryBudgetMs) {
+      try {
+        output = await requestJson(input, [...problems, ...flaws], deadline - now());
+      } catch (error) {
+        if (usable) return first;
+        throw error;
+      }
       problems = input.findProblems(output);
+      // A second attempt that is worse than a usable first one isn't used.
+      if (problems.length > 0 && usable) return first;
     }
     if (problems.length > 0 && !input.returnWithProblems) {
       throw new ClaudeError(

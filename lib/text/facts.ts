@@ -45,8 +45,10 @@ function numbersIn(text: string): Set<string> {
 
 // Two capitals in a row (MCP, PII, GCP), or a capital after a small letter (GraphQL, LangChain).
 const TERM = /\b(?=\w*(?:[A-Z]{2}|[a-z][A-Z]))[A-Za-z][A-Za-z0-9]*\b/g;
-/** Capitals anyone may write without having read them in the resume. */
-const COMMON = new Set(["AI", "AM", "CV", "HR", "ID", "IT", "OK", "PM", "TV", "UK", "US", "USA"]);
+/** Capitals anyone may write without claiming something the resume doesn't say. */
+const COMMON = new Set(
+  "AI AM API CEO CV FAQ HR ID IT KPI OK PDF PM TV UI UK URL US USA UX".split(" "),
+);
 const singular = (term: string) => term.replace(/^([A-Z0-9]{2,})s$/, "$1");
 
 /** Acronyms and names with inner capitals, without a plural s: "MCPs" is "MCP". */

@@ -30,6 +30,8 @@ describe("unknownFacts", () => {
       "LangChain",
     ]);
     expect(unknownFacts("MCPs, graphQL, AI and I'd.", sources)).toEqual([]);
+    // Everyday abbreviations claim nothing; a skill does.
+    expect(unknownFacts("I build UIs and APIs in SQL.", sources)).toEqual(["SQL"]);
   });
 
   it("knows other ways to write the same fact", () => {
