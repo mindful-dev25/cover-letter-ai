@@ -36,7 +36,6 @@ import { useModels } from "@/components/generator/useModels";
 import { apiFetch, type ApiResult } from "@/lib/http/client";
 import {
   MAX_VOICE_SAMPLE_CHARS,
-  pickModel,
   type HumanizeSettings,
   type UsageStatus,
 } from "@/lib/schemas/draft";
@@ -55,9 +54,7 @@ export function SettingsView() {
   const isGuest = viewer?.role === "guest";
   const showServer = viewer !== null && (!isGuest || !viewer.authEnabled);
   const [settings, setSettings] = useState<GeneratorSettings>(DEFAULT_SETTINGS);
-  // A remembered model that Claude no longer offers gives way to the default.
-  const models = useModels();
-  const model = models ? pickModel(settings.model, models) : settings.model;
+  const { models, model } = useModels(settings.model);
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [status, setStatus] = useState<SettingsStatus | null>(null);
   const [credits, setCredits] = useState<ApiResult<UndetectableCredits> | null>(null);

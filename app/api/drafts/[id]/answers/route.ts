@@ -40,7 +40,7 @@ export const POST = withErrors(
     const resume = draft.resumeId ? await resumeRepoFor(auth.viewer).get(draft.resumeId) : null;
     const toAnswer = input.questions.filter((q) => input.answerIds.includes(q.id));
     const { answers, error } = await answerQuestions({
-      model: await modelOf(draft),
+      model: await modelOf(auth.viewer, draft),
       effort: draft.effort,
       resumeText: resume?.extractedText ?? null,
       jobDescription: draft.jobDescription,

@@ -67,9 +67,9 @@ Open **Generator** (the home page).
    - **Cover letter**: "Dear …," then the body, the portfolio line and "Sincerely," with your name.
    - **Email**: a subject line, "Hi …," then the body, the portfolio line and "Thank you," with your name.
 4. **Claude model** and **Effort**:
-   - The model list comes from Claude itself, newest first, so new models appear on their own, within about an hour. **Opus 5.5** is the default. Sonnet and Haiku models are cheaper, Fable models cost more ([prices](https://platform.claude.com/docs/en/about-claude/pricing)). Some models, such as Opus 5.6 and Fable, need an Anthropic account that keeps data for 30 days. That is the standard; an account with zero data retention gets an error.
+   - The list has the newest Opus, Sonnet and Haiku, and also Fable when you're logged in; guests never see or use it. It comes from Claude itself, so a new model takes the place of the older one on its own, within about an hour. The newest **Opus** (now 5.6) is the default. Sonnet and Haiku are cheaper, Fable costs more ([prices](https://platform.claude.com/docs/en/about-claude/pricing)). Some models, such as Opus 5.6 and Fable, need an Anthropic account that keeps data for 30 days. That is the standard; an account with zero data retention gets an error.
    - Effort is how much Claude thinks before it writes: **Low**, **Medium** (the default) or **High**. More effort takes longer and costs more. If a draft takes too long, pick a lower one.
-   - A draft keeps its model and effort for its revisions, its answers and the review of humanized text.
+   - A draft keeps its model and effort for its revisions, its answers and the review of humanized text, also after a newer model has come out.
 5. **Humanize with Undetectable AI** (optional): rewrites the body so it reads less like AI text. Pick a mode:
    - **Basic** (the default): a light rewrite that stays closest to the draft. In our [tests](docs/quality.md) it garbled the fewest sentences.
    - **Stealth**: passes most AI detectors.
@@ -170,7 +170,7 @@ npm run dev                  # http://localhost:3000
 Every setting except the API keys is optional:
 
 - **Storage:** with no `STORAGE_DRIVER`, data is kept as JSON files in `.data/` (git-ignored) locally, and in Netlify Blobs on Netlify or under `netlify dev`.
-- **Password:** logging in is optional. With the password you are the owner: your own resumes and drafts, and no daily limit. Anyone else uses the app as a **guest**, with their own separate resumes and drafts in their browser and `DAILY_DRAFT_LIMIT` new drafts and revisions a day. With no `APP_PASSWORD`, nobody can log in and everyone is a guest, locally **and on Netlify**; the server logs a warning at startup. Guests still spend your API credits, within their limit. Changing `APP_PASSWORD` logs out every existing session.
+- **Password:** logging in is optional. With the password you are the owner: your own resumes and drafts, and no daily limit. Anyone else uses the app as a **guest**, with their own separate resumes and drafts in their browser and `DAILY_DRAFT_LIMIT` new drafts and revisions a day. With no `APP_PASSWORD`, nobody can log in and everyone is a guest, locally **and on Netlify**; the server logs a warning at startup. Guests still spend your API credits, within their limit and without the Fable models. Changing `APP_PASSWORD` logs out every existing session.
 - **Session secret:** with no `SESSION_SECRET`, a random secret is generated on first login and saved in storage (key `session-secret` in the `auth` store), so every server instance uses the same one.
 
 ### With Netlify Blobs (`netlify dev`)

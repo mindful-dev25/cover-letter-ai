@@ -133,7 +133,7 @@ The same drafts scored twice differed by up to 0.33, so read smaller differences
 
 **Result: nothing changes.** Opus 5.5 with low effort stays the default.
 
-_Later that day the app got an effort dropdown, with medium as the default by choice, not because of these results. `npm run quality` now uses medium too, so add `--effort low` to compare with the runs above._
+_Later that day the app got dropdowns for the effort and for the newest models only. Medium effort and Opus 5.6 are the defaults by choice, not because of these results. `npm run quality` uses them too, so add `--effort low --model claude-opus-5-5` to compare with the runs above._
 
 Drafts: 16 per setting, compared side by side with two batches of the current setting. Each cell is how often the applicant was preferred (this setting, then the current one; the rest were equal), judged by Opus 5.5 and by Opus 5.6.
 

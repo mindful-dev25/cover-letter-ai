@@ -117,11 +117,12 @@ const capabilities = {
   structured_outputs: yes,
   effort: { supported: true, low: yes, medium: yes, high: yes, xhigh: yes, max: yes },
 };
-/** What Claude's Models API lists. "Opus 9" stands for a model newer than the app. */
+/** What Claude's Models API lists. "Sonnet 9" stands for a model newer than the app. */
 const MODELS = [
-  ["claude-opus-9", "Claude Opus 9", "2029-01-01"],
+  ["claude-sonnet-9", "Claude Sonnet 9", "2029-01-01"],
   ["claude-sonnet-5-6", "Claude Sonnet 5.6", "2026-12-21"],
   ["claude-opus-5-6", "Claude Opus 5.6", "2026-12-21"],
+  ["claude-fable-5-2", "Claude Fable 5.2", "2026-11-20"],
   ["claude-haiku-5-5", "Claude Haiku 5.5", "2026-10-07"],
   ["claude-sonnet-5-5", "Claude Sonnet 5.5", "2026-09-28"],
   ["claude-opus-5-5", "Claude Opus 5.5", "2026-09-21"],

@@ -72,7 +72,7 @@ export const POST = withErrors(
     let review: Review;
     try {
       review = await reviewHumanized({
-        model: await modelOf(draft),
+        model: await modelOf(auth.viewer, draft),
         effort: draft.effort,
         resumeText: resume?.extractedText ?? null,
         jobDescription: draft.jobDescription,

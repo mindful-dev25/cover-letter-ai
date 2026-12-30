@@ -81,7 +81,7 @@ export const POST = withErrors(
     for (let i = 0; i < finished.length; i += PER_REQUEST) {
       groups.push(finished.slice(i, i + PER_REQUEST));
     }
-    const model = await modelOf(draft);
+    const model = await modelOf(auth.viewer, draft);
     const reviews = await Promise.allSettled(
       groups.map((group) =>
         reviewHumanized({

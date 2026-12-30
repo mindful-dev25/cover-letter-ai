@@ -58,7 +58,7 @@ test("writes an email in the required format (FR-17, acceptance 2 and 10)", asyn
   expect(apiKey ?? authorization?.replace(/^Bearer /, "")).toBe(TEST_ANTHROPIC_KEY);
   expect(request?.headers["anthropic-beta"]).toContain("server-side-fallback-2026-07-01");
   expect(request?.body).toMatchObject({
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     fallbacks: "default",
     output_config: { effort: "medium", format: { type: "json_schema" } },
   });
@@ -84,23 +84,23 @@ test("writes a cover letter with no subject (FR-18, acceptance 3)", async ({ pag
   expect(request?.body).toMatchObject({ model: "claude-haiku-5-5" });
 });
 
-test("offers a model that is newer than the app, and any effort (FR-13, CL-2)", async ({
+test("offers only the newest models, also one newer than the app, and any effort (FR-13, CL-2)", async ({
   page,
 }) => {
   await addResume(page);
   await openGenerator(page);
   const model = page.getByLabel("Claude model");
   const effort = page.getByLabel("Effort");
-  await expect(model.getByRole("option").first()).toHaveText("Opus 9");
-  await expect(model).toHaveValue("claude-opus-5-5");
+  await expect(model.getByRole("option")).toHaveText(["Sonnet 9", "Opus 5.6", "Haiku 5.5"]);
+  await expect(model).toHaveValue("claude-opus-5-6");
   await expect(effort).toHaveValue("medium");
 
   await page.getByLabel("Job description").fill(JOB);
-  await model.selectOption({ label: "Opus 9" });
+  await model.selectOption({ label: "Sonnet 9" });
   await effort.selectOption({ label: "High (slower)" });
   await generateButton(page).click();
   await expect(letter(page)).toHaveValue(new RegExp(BODY.slice(0, 40)));
-  await expect(page.getByText("Opus 9", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Sonnet 9", { exact: true }).last()).toBeVisible();
 
   // A revision uses the same model and effort, also after other ones are picked.
   await model.selectOption({ label: "Haiku 5.5" });
@@ -111,19 +111,19 @@ test("offers a model that is newer than the app, and any effort (FR-13, CL-2)", 
   const requests = await claudeRequests(page);
   expect(requests).toHaveLength(2);
   for (const { body } of requests) {
-    expect(body).toMatchObject({ model: "claude-opus-9", output_config: { effort: "high" } });
+    expect(body).toMatchObject({ model: "claude-sonnet-9", output_config: { effort: "high" } });
   }
 });
 
-test("goes back to the default when a remembered model is gone", async ({ page }) => {
+test("moves a remembered model that is gone to the newest of its family", async ({ page }) => {
   await page.evaluate(() =>
     window.localStorage.setItem(
       "cover-letter-ai:generator",
-      JSON.stringify({ model: "claude-opus-3-9", effort: "extreme" }),
+      JSON.stringify({ model: "claude-sonnet-3-9", effort: "extreme" }),
     ),
   );
   await openGenerator(page);
-  await expect(page.getByLabel("Claude model")).toHaveValue("claude-opus-5-5");
+  await expect(page.getByLabel("Claude model")).toHaveValue("claude-sonnet-9");
   await expect(page.getByLabel("Effort")).toHaveValue("medium");
 });
 
@@ -191,7 +191,7 @@ test("remembers output type, model, effort and humanizer settings (FR-14)", asyn
   await openGenerator(page);
   await page.getByLabel("Resume").selectOption({ label: "Frontend" });
   await page.getByRole("radio", { name: "Email" }).click();
-  await page.getByLabel("Claude model").selectOption({ label: "Sonnet 5.5" });
+  await page.getByLabel("Claude model").selectOption({ label: "Haiku 5.5" });
   await page.getByLabel("Effort").selectOption({ label: "Low (faster)" });
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
   await page.getByRole("radio", { name: /^Stealth/ }).click();
@@ -200,7 +200,7 @@ test("remembers output type, model, effort and humanizer settings (FR-14)", asyn
   await expect(badge(page)).toBeVisible();
   await expect(page.getByLabel("Resume").locator("option:checked")).toHaveText("Frontend");
   await expect(page.getByRole("radio", { name: "Email" })).toBeChecked();
-  await expect(page.getByLabel("Claude model")).toHaveValue("claude-sonnet-5-5");
+  await expect(page.getByLabel("Claude model")).toHaveValue("claude-haiku-5-5");
   await expect(page.getByLabel("Effort")).toHaveValue("low");
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();

@@ -123,3 +123,44 @@ test("a stale guest cookie from an older version still loads the Generator", asy
   const cookie = (await context.cookies()).find((c) => c.name === "cla_guest");
   expect(cookie?.value).toMatch(/^[0-9a-f-]{36}$/);
 });
+
+test("only the owner can see and use Fable, also in the same browser (FR-13)", async ({ page }) => {
+  const model = page.getByLabel("Claude model");
+  const options = model.getByRole("option");
+  await page.goto("/");
+  await expect(options).toHaveText(["Sonnet 9", "Opus 5.6", "Haiku 5.5"]);
+
+  await loginFromScratch(page);
+  await page.goto("/");
+  await model.selectOption({ label: "Fable 5.2" });
+  await page.reload();
+  await expect(model).toHaveValue("claude-fable-5-2");
+
+  // The browser still remembers Fable after logging out; it doesn't show, not even while the
+  // list loads or when it can't be loaded.
+  await page.getByRole("button", { name: "Log out" }).click();
+  await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
+  await page.route("**/api/models", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.getByTestId("limit-badge")).toContainText("drafts left today");
+  await expect(options).toHaveText(["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"]);
+  await expect(model).toHaveValue("claude-opus-5-6");
+  await page.unroute("**/api/models");
+  await page.goto("/settings");
+  await expect(options).toHaveText(["Sonnet 9", "Opus 5.6", "Haiku 5.5"]);
+  await expect(model).toHaveValue("claude-opus-5-6");
+
+  await addResume(page, "Guest");
+  const { resumes } = await (await page.request.get("/api/resumes")).json();
+  const response = await page.request.post("/api/generate", {
+    data: {
+      resumeId: resumes[0].id,
+      jobDescription: JOB,
+      outputType: "email",
+      model: "claude-fable-5-2",
+      humanize: { enabled: false, readability: "University", strength: "Balanced", model: "v11" },
+    },
+  });
+  expect(response.status()).toBe(400);
+  expect((await response.json()).error).toBe("model_not_offered");
+});

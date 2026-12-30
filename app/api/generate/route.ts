@@ -29,7 +29,7 @@ export const POST = withErrors(async (request: Request) => {
 
   const [resume, offered] = await Promise.all([
     resumeRepoFor(auth.viewer).get(input.resumeId),
-    isOffered(input.model),
+    isOffered(auth.viewer, input.model),
   ]);
   if (!resume) {
     return jsonError(404, "resume_not_found", "This resume no longer exists. Pick another one.");
@@ -39,7 +39,7 @@ export const POST = withErrors(async (request: Request) => {
     return jsonError(
       400,
       "model_not_offered",
-      "This Claude model is no longer offered. Pick another one.",
+      "This Claude model isn't available. Pick another one.",
     );
   }
 

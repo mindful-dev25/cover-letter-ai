@@ -42,7 +42,7 @@ export const POST = withErrors(
     let letter;
     try {
       letter = await reviseLetter({
-        model: await modelOf(draft),
+        model: await modelOf(auth.viewer, draft),
         effort: draft.effort,
         outputType: draft.outputType,
         resumeText: resume?.extractedText ?? null,

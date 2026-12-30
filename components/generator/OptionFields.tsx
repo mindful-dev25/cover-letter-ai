@@ -8,8 +8,6 @@ import {
   EFFORT_LABELS,
   EFFORT_LEVELS,
   HUMANIZER_MODES,
-  KNOWN_MODELS,
-  modelLabel,
   OUTPUT_TYPE_LABELS,
   OUTPUT_TYPES,
   type ClaudeModel,
@@ -57,16 +55,10 @@ export function ClaudeFields({
 }: {
   model: ClaudeModel;
   effort: Effort;
-  /** What Claude offers now; null while that isn't known. */
-  models: readonly ModelOption[] | null;
+  models: readonly ModelOption[];
   onChange: (patch: { model?: ClaudeModel; effort?: Effort }) => void;
 }) {
   const id = useId();
-  const known = models ?? KNOWN_MODELS;
-  // Until the list has loaded, a remembered model may be newer than the ones the app knows.
-  const options = known.some((m) => m.id === model)
-    ? known
-    : [{ id: model, label: modelLabel(model) }, ...known];
   return (
     <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
       <div className="flex min-w-0 flex-col gap-1.5">
@@ -76,7 +68,7 @@ export function ClaudeFields({
           value={model}
           onChange={(e) => onChange({ model: e.target.value })}
         >
-          {options.map((m) => (
+          {models.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
             </option>

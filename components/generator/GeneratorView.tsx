@@ -17,7 +17,6 @@ import {
   JOB_DESCRIPTION_LIMITS,
   type Draft,
   isUsedUp,
-  pickModel,
   type HumanizeSettings,
   type UsageStatus,
 } from "@/lib/schemas/draft";
@@ -39,9 +38,7 @@ export function GeneratorView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [usage, setUsage] = useState<UsageStatus | null>(null);
   const [settings, setSettings] = useState<GeneratorSettings>(DEFAULT_SETTINGS);
-  // A remembered model that Claude no longer offers gives way to the default.
-  const models = useModels();
-  const model = models ? pickModel(settings.model, models) : settings.model;
+  const { models, model } = useModels(settings.model);
   const [jobDescription, setJobDescription] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);

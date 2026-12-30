@@ -23,7 +23,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 | Humanizer | Undetectable AI Humanization API, toggle on/off per generation | User |
 | Access control | Logging in is **optional**. The owner logs in with one password (`APP_PASSWORD`) for unlimited use; anyone else uses the app as a **guest**, with their own separate data. Empty `APP_PASSWORD` = nobody can log in, everyone is a guest | User |
 | Generation limit | Guests only: **6 new drafts and revisions per IP address per rolling 24 hours** (cover letters and emails together). Re-humanizing, edits and downloads are not counted. The owner has no limit | User |
-| Claude model choice | Dropdown with every model Claude offers now, so new ones appear on their own; default Claude Opus 5.5 | User |
+| Claude model choice | Dropdown with only the newest model of each family Claude offers, so new ones appear on their own; default the newest Opus. Guests don't see or use Fable | User |
 | Claude effort | Dropdown: Low, Medium, High; default Medium | User |
 | Humanizer settings shown | Toggle plus a mode, named as on undetectable.ai: Basic / Stealth / Undetectable. Readability, strength and purpose are set automatically | User |
 | Cover letter greeting / closing | "Dear …," / "Sincerely," | User |
@@ -46,7 +46,7 @@ A personal web app that writes short, tailored cover letters or job-application 
 
 - **FR-1** Logging in is optional. There are no accounts or sign-up; there are two kinds of user:
   - the **owner**, who logs in with the one password in the environment variable `APP_PASSWORD`, and has no daily limit (FR-44);
-  - **guests**: everyone else. Each guest browser gets its own HTTP-only guest cookie holding a random, unguessable id (one year, renewed on each visit) on its first request, and with it its own separate resumes, drafts and History. A guest never sees the owner's data or another guest's, and the owner doesn't see guests' data. Guests have the daily limit (FR-44).
+  - **guests**: everyone else. Each guest browser gets its own HTTP-only guest cookie holding a random, unguessable id (one year, renewed on each visit) on its first request, and with it its own separate resumes, drafts and History. A guest never sees the owner's data or another guest's, and the owner doesn't see guests' data. Guests have the daily limit (FR-44) and no Fable models (CL-2).
 
   `APP_PASSWORD` is optional: when it is empty, nobody can log in, everyone is a guest (including on Netlify), and the server logs a warning at startup.
 - **FR-2** After a correct password the owner gets a signed, HTTP-only session cookie (e.g. 30 days). The login page is reached from a **Log in** link in the header and offers **Continue as a guest**. Owner-only API routes (Settings' key status and Undetectable credits) answer 403 to guests when a password is set.
@@ -75,7 +75,7 @@ A personal web app that writes short, tailored cover letters or job-application 
   1. **Resume selector** (required) — dropdown of saved resumes by label.
   2. **Job description** (required) — large textarea for pasted text; minimum 100 characters, maximum 20,000.
   3. **Output type** — radio: *Cover letter* / *Email*. Default: Cover letter.
-  4. **Claude model** — dropdown with the models Claude offers now (CL-2), newest first. Default: Opus 5.5 (`claude-opus-5-5`). **Effort** — dropdown next to it: *Low*, *Medium* (default) or *High* (CL-3). Both are kept with the draft and used for its revisions, answers and reviews.
+  4. **Claude model** — dropdown with the newest model of each family Claude offers now (CL-2). Default: the newest Opus, now Opus 5.6 (`claude-opus-5-6`). **Effort** — dropdown next to it: *Low*, *Medium* (default) or *High* (CL-3). Both are kept with the draft and used for its revisions, answers and reviews.
   5. **Humanize with Undetectable AI** — toggle. Default: off. When on, a mode, named as on undetectable.ai's humanizer page: *Basic* (API model `v2`, default), *Stealth* (`v11`) or *Undetectable* (`v11sr`, slightly slower). The API docs don't name these modes; they are paired with the models by strength. Readability is always *University* and strength *Quality*. The default mode and the strength were chosen by measuring ([docs/quality.md](docs/quality.md), step 4).
   6. **Generate** button.
 - **FR-14** The last-used output type, model, effort, humanizer switch and humanizer mode are remembered in the browser.
@@ -200,7 +200,7 @@ This is separate from the failed-login limit in FR-4.
 ## 5. Claude integration
 
 - **CL-1** Use the official `@anthropic-ai/sdk` on the server only. The API key never reaches the browser.
-- **CL-2** Models: asked from the Models API (`GET /v1/models`) and kept for an hour. Offered are the active models that support structured output and every effort level of CL-3. Default `claude-opus-5-5`, or the newest model once that is gone. When the list can't be loaded, the app offers a short built-in list and lets Claude judge the model. A saved draft whose model is gone uses the default.
+- **CL-2** Models: asked from the Models API (`GET /v1/models`) and kept for an hour. Usable are the active models that support structured output and every effort level of CL-3. The dropdown offers only the newest of each family (Opus, Sonnet, Haiku, Fable); a remembered model that isn't in it becomes the newest of its family, or else the newest Opus. **Guests** get only Opus, Sonnet and Haiku, since their drafts are paid from the owner's key: the server leaves other families out of their list and refuses or replaces them in every request. A saved draft keeps its model while Claude still has it. When the list can't be loaded, the app offers a short built-in list and lets Claude judge the model.
 - **CL-3** Thinking: adaptive (the default on these models). Effort `medium` by default, or `low` or `high` as chosen (FR-13). Claude's `xhigh` and `max` are not offered: they don't fit the time limit (NFR-3).
 - **CL-4** Structured output via `output_config.format` (JSON schema) returning `{ subject, body, company, role, contact_name }`.
 - **CL-5** Prompt rules (system prompt):

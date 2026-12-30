@@ -14,22 +14,28 @@ export const ClaudeModelSchema = z
   .regex(/^claude-[a-z0-9-]{1,60}$/, "Pick a Claude model.");
 export type ClaudeModel = z.infer<typeof ClaudeModelSchema>;
 export type ModelOption = { id: ClaudeModel; label: string };
-/** `GET /api/models` answers; not `live` when Claude couldn't be asked and the app's own list is used. */
-export type ModelList = { models: ModelOption[]; live: boolean };
-export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-5";
+/** `GET /api/models` answers: the newest model of each family the viewer may use. */
+export type ModelList = { models: ModelOption[] };
+export const DEFAULT_MODEL: ClaudeModel = "claude-opus-5-6";
 /** Offered until Claude's own list has loaded, or when it can't be loaded. */
 export const KNOWN_MODELS: readonly ModelOption[] = [
-  { id: "claude-opus-5-6", label: "Opus 5.6" },
+  { id: DEFAULT_MODEL, label: "Opus 5.6" },
   { id: "claude-sonnet-5-6", label: "Sonnet 5.6" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5" },
-  { id: "claude-opus-5-5", label: "Opus 5.5" },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
 ];
 
-/** The model itself when it is offered, otherwise the default or else the newest one. */
+/** "opus" for "claude-opus-5-6": the newest of a family replaces the older ones. */
+export const modelFamily = (id: string): string => /^claude-([a-z]+)-/.exec(id)?.[1] ?? id;
+
+/**
+ * The model itself when it is in the list. Otherwise the one of its family, so that a remembered
+ * Opus becomes the newest Opus, or else the one of the default's family.
+ */
 export function pickModel(id: string, models: readonly ModelOption[]): ClaudeModel {
-  const has = (wanted: string) => models.some((m) => m.id === wanted);
-  return has(id) || models.length === 0 ? id : has(DEFAULT_MODEL) ? DEFAULT_MODEL : models[0]!.id;
+  const ofFamily = (of: string) => models.find((m) => modelFamily(m.id) === modelFamily(of));
+  const picked =
+    models.find((m) => m.id === id) ?? ofFamily(id) ?? ofFamily(DEFAULT_MODEL) ?? models[0];
+  return picked?.id ?? DEFAULT_MODEL;
 }
 
 /** "Opus 5.5" for "claude-opus-5-5", so a draft can name its model without the list. */

@@ -31,6 +31,7 @@ const list = vi.fn(() =>
   pages([
     listed("claude-opus-5-5", "Opus 5.5", "2026-09-21"),
     listed("claude-opus-6", "Opus 6", "2027-03-01"),
+    listed("claude-fable-5-2", "Fable 5.2", "2026-11-20"),
   ]),
 );
 vi.mock("@/lib/claude/client", () => ({
@@ -125,6 +126,26 @@ describe("POST /api/generate", () => {
     expect((await generate("1.1.1.8", { effort: "max" })).status).toBe(400);
     expect(create).not.toHaveBeenCalled();
     expect(await usage("1.1.1.8")).toMatchObject({ remaining: 3 });
+  });
+
+  it("writes with Fable for the owner, never for a guest", async () => {
+    create.mockClear();
+    const refused = await generate("1.1.1.6", { model: "claude-fable-5-2" });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toBe("model_not_offered");
+    expect(create).not.toHaveBeenCalled();
+
+    actAs(OWNER);
+    const own = await resumeRepoFor(OWNER).create({
+      label: "Mine",
+      fileName: "mine.pdf",
+      extractedText: "Alex Example. Senior Frontend Engineer at Brightpath Labs since 2021.",
+      applicantName: "Alex Example",
+      portfolioUrl: "https://alex.example.com",
+    });
+    const body = { model: "claude-fable-5-2", resumeId: own.id };
+    expect((await generate("1.1.1.6", body)).status).toBe(201);
+    expect(create.mock.calls.at(-1)![0].model).toBe("claude-fable-5-2");
   });
 
   it("suggests a lower effort when Claude takes too long", async () => {
