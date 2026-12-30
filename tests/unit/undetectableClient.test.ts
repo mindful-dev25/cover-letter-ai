@@ -41,8 +41,8 @@ describe("buildSubmitRequest", () => {
       content: "I led the rebuild of a dashboard in React. It cut load time by 40%.",
       readability: "University",
       purpose: "Cover Letter",
-      strength: "Balanced",
-      model: "v11",
+      strength: "Quality",
+      model: "v2",
     });
     expect(PURPOSE_BY_OUTPUT_TYPE.email).toBe("Business Material");
   });

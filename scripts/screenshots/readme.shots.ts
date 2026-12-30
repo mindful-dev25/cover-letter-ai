@@ -112,7 +112,7 @@ test("README screenshots", async ({ page, context, browser }) => {
   await page.getByLabel("Job description").fill(JOB);
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
-  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
   await settle(page, true);
   await shot(page, "generator-inputs.png", true);
 

@@ -31,10 +31,10 @@ export const HUMANIZER_MODELS = ["v2", "v11", "v11sr"] as const;
  * The humanizer modes offered, named as on undetectable.ai's own humanizer page. Each is one of
  * the API's models (Humanization API v2): v2 "medium humanization", v11 "high humanization",
  * v11sr "best humanization", slightly slower. The API docs don't name the modes; this mapping
- * pairs them by strength. Readability and strength stay at their defaults.
+ * pairs them by strength. Readability and strength stay at the defaults below.
  */
 export const HUMANIZER_MODES = [
-  { model: "v2", label: "Basic", hint: "Light rewrite" },
+  { model: "v2", label: "Basic", hint: "Light rewrite, closest to the draft" },
   { model: "v11", label: "Stealth", hint: "Bypasses most detectors" },
   { model: "v11sr", label: "Undetectable", hint: "Strongest, a little slower" },
 ] as const satisfies ReadonlyArray<{
@@ -50,11 +50,15 @@ export const HumanizeSettingsSchema = z.strictObject({
   model: z.enum(HUMANIZER_MODELS),
 });
 export type HumanizeSettings = z.infer<typeof HumanizeSettingsSchema>;
+/**
+ * Chosen by measuring (docs/quality.md, step 4): this model and strength garbled the fewest
+ * sentences, and Undetectable's own detector still took every text for human.
+ */
 export const DEFAULT_HUMANIZE: HumanizeSettings = {
   enabled: false,
   readability: "University",
-  strength: "Balanced",
-  model: "v11",
+  strength: "Quality",
+  model: "v2",
 };
 
 export const JOB_DESCRIPTION_LIMITS = { min: 100, max: 20_000 } as const;

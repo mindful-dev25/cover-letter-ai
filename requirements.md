@@ -75,7 +75,7 @@ A personal web app that writes short, tailored cover letters or job-application 
   2. **Job description** (required) — large textarea for pasted text; minimum 100 characters, maximum 20,000.
   3. **Output type** — radio: *Cover letter* / *Email*. Default: Cover letter.
   4. **Claude model** — dropdown: Opus 5.5 (`claude-opus-5-5`, default), Sonnet 5.5 (`claude-sonnet-5-5`), Haiku 5.5 (`claude-haiku-5-5`).
-  5. **Humanize with Undetectable AI** — toggle. Default: off. When on, a mode, named as on undetectable.ai's humanizer page: *Basic* (API model `v2`), *Stealth* (`v11`, default) or *Undetectable* (`v11sr`, slightly slower). The API docs don't name these modes; they are paired with the models by strength. Readability is always *University* and strength *Balanced*.
+  5. **Humanize with Undetectable AI** — toggle. Default: off. When on, a mode, named as on undetectable.ai's humanizer page: *Basic* (API model `v2`, default), *Stealth* (`v11`) or *Undetectable* (`v11sr`, slightly slower). The API docs don't name these modes; they are paired with the models by strength. Readability is always *University* and strength *Quality*. The default mode and the strength were chosen by measuring ([docs/quality.md](docs/quality.md), step 4).
   6. **Generate** button.
 - **FR-14** The last-used output type, model, humanizer switch and humanizer mode are remembered in the browser.
 

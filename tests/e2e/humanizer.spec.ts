@@ -49,8 +49,8 @@ test("replaces only the body and can switch back (FR-21, FR-26, acceptance 4)", 
 }) => {
   await page.goto("/");
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
-  // Modes as on undetectable.ai; Stealth (v11) is the default. No readability or strength.
-  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
+  // Modes as on undetectable.ai; Basic (v2) is the default. No readability or strength.
+  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
   await expect(page.getByLabel("Readability")).toHaveCount(0);
   await page.getByRole("radio", { name: /^Undetectable/ }).click();
   await page.getByLabel("Job description").fill(JOB);
@@ -87,7 +87,7 @@ test("replaces only the body and can switch back (FR-21, FR-26, acceptance 4)", 
     content: BODY,
     readability: "University",
     purpose: "Business Material",
-    strength: "Balanced",
+    strength: "Quality",
     model: "v11sr",
   });
   expect(requests.filter((r) => r.path === "/document").length).toBeGreaterThanOrEqual(1);

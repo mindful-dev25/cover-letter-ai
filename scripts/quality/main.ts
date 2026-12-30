@@ -3,13 +3,21 @@ import { parseArgs } from "node:util";
 import { generateLetter } from "@/lib/claude/generate";
 import { MAX_BODY_WORDS } from "@/lib/claude/output";
 import { reviewHumanized } from "@/lib/claude/reviewHumanized";
-import { DEFAULT_HUMANIZE, DEFAULT_MODEL, type HumanizeReview } from "@/lib/schemas/draft";
+import {
+  DEFAULT_HUMANIZE,
+  DEFAULT_MODEL,
+  HumanizeSettingsSchema,
+  type HumanizeReview,
+  type HumanizeSettings,
+} from "@/lib/schemas/draft";
+import { lostFacts, unknownFacts } from "@/lib/text/facts";
 import { countWords } from "@/lib/text/limits";
 import { splitSentences } from "@/lib/text/sentences";
 import { getUndetectableClient } from "@/lib/undetectable/client";
 import { buildSubmitRequest, normalizeHumanizedBody } from "@/lib/undetectable/options";
 import { CASES, type QualityCase } from "./cases";
 import { compare, comparisonSummary } from "./compare";
+import { AI_THRESHOLD, detectAll } from "./detect";
 import { judge, SCORES, type Judgement } from "./judge";
 import { localCases } from "./local";
 
@@ -17,7 +25,7 @@ const OUT_DIR = ".data/quality";
 const AT_ONCE = 16;
 
 type Letter = Awaited<ReturnType<typeof generateLetter>>;
-type Stage = { subject: string | null; body: string; judgement?: Judgement };
+type Stage = { subject: string | null; body: string; judgement?: Judgement; aiScore?: number };
 type CaseResult = {
   id: string;
   letter: Letter;
@@ -27,18 +35,30 @@ type CaseResult = {
   /** Why the humanized text couldn't be used; the applicant would see Claude's draft. */
   reviewError: string | null;
   seconds: { generate: number; humanize: number; review: number };
-  /** Only `claude` with --drafts-only. */
+  /** Only `claude` with --drafts-only, and no `final` with --no-review. */
   stages: { claude: Stage; raw?: Stage; final?: Stage };
 };
-type Run = { label: string; date: string; results: CaseResult[] };
+type Run = {
+  label: string;
+  date: string;
+  /** Missing in runs from before it could be chosen: the app's defaults. */
+  humanizer?: Pick<HumanizeSettings, "strength" | "model">;
+  results: CaseResult[];
+};
 
 const HELP = `Usage: npm run quality -- <label> [options]
   --local         also use the jobs of drafts saved in .data/
   --only <ids>    only these cases, comma separated
   --reuse <label> take the Claude drafts and humanized texts of an earlier run, and only
                   check and score them again (no Undetectable AI credits)
+  --drafts <label> take only the Claude drafts of an earlier run, and humanize them again
+  --strength <s>  Undetectable's strength: "Quality", "Balanced" or "More Human"
+  --humanizer <m> Undetectable's model: v2, v11 or v11sr
+  --no-review     stop after Undetectable AI (needs no Claude with --drafts and --no-judge)
   --drafts-only   only Claude's drafts, without humanizing (no Undetectable AI credits)
   --times <n>     do every case n times, for scores that depend less on chance
+  --detect        also run Undetectable's AI detector on every text; works with --show too
+                  (about 6 Undetectable AI credits per text)
   --no-judge      don't score, only write the texts
   --versus <label> compare the texts with an earlier run's, side by side; works with --show too
   --show          only print the summary of an earlier run again`;
@@ -49,9 +69,9 @@ async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
   return [value, Math.round((performance.now() - start) / 100) / 10];
 }
 
-async function humanize(body: string, c: QualityCase): Promise<string> {
+async function humanize(body: string, c: QualityCase, settings: HumanizeSettings): Promise<string> {
   const client = getUndetectableClient();
-  const { id } = await client.submit(buildSubmitRequest(body, c.outputType, DEFAULT_HUMANIZE));
+  const { id } = await client.submit(buildSubmitRequest(body, c.outputType, settings));
   for (let i = 0; i < 40; i++) {
     await new Promise((resolve) => setTimeout(resolve, 5_000));
     const { output } = await client.getDocument(id);
@@ -63,7 +83,12 @@ async function humanize(body: string, c: QualityCase): Promise<string> {
 async function runCase(
   c: QualityCase,
   earlier: CaseResult | undefined,
-  { score, draftsOnly }: { score: boolean; draftsOnly: boolean },
+  {
+    score,
+    draftsOnly,
+    review: withReview,
+    humanizer,
+  }: { score: boolean; draftsOnly: boolean; review: boolean; humanizer: HumanizeSettings },
 ): Promise<CaseResult> {
   const seconds = { generate: 0, humanize: 0, review: 0 };
   let letter = earlier?.letter;
@@ -76,7 +101,16 @@ async function runCase(
     return { id: c.id, letter, raw: "", fixes: [], reviewError: null, seconds, stages: { claude } };
   }
   let raw = earlier?.raw;
-  if (!raw) [raw, seconds.humanize] = await timed(() => humanize(letter.body, c));
+  if (!raw) [raw, seconds.humanize] = await timed(() => humanize(letter.body, c, humanizer));
+  if (!withReview) {
+    const stage: Stage = { subject: letter.subject, body: raw };
+    if (score) {
+      claude.judgement = earlier?.stages.claude.judgement ?? (await judge(c, claude));
+      stage.judgement = earlier?.stages.raw?.judgement ?? (await judge(c, stage));
+    }
+    const stages = { claude, raw: stage };
+    return { id: c.id, letter, raw, fixes: [], reviewError: null, seconds, stages };
+  }
 
   let fixes: HumanizeReview["fixes"] = [];
   let reviewError: string | null = null;
@@ -146,6 +180,46 @@ function untouched(raw: string, final: string): number {
   return (100 * before.filter((s) => after.has(s)).length) / before.length;
 }
 
+/**
+ * What Undetectable did to the facts a program can compare: numbers and technical names it
+ * dropped, and ones it made up that are in neither the draft, the resume nor the job.
+ */
+function factChanges(run: Run, cases: readonly QualityCase[]): string {
+  const changes = run.results.flatMap(({ id, raw, letter }) => {
+    const c = cases.find((x) => x.id === id);
+    if (!c || !raw) return [];
+    const sources = [letter.body, c.resumeText, c.jobDescription];
+    return [{ id, lost: lostFacts(letter.body, raw), added: unknownFacts(raw, sources) }];
+  });
+  if (changes.length === 0) return "";
+  const list = (kind: "lost" | "added") => {
+    const found = changes.filter((x) => x[kind].length > 0);
+    const count = found.reduce((n, x) => n + x[kind].length, 0);
+    return `${count}${count ? ` (${found.map((x) => `${x.id}: ${x[kind].join(", ")}`).join("; ")})` : ""}`;
+  };
+  return `Numbers and names Undetectable lost: ${list("lost")}. Made up: ${list("added")}.`;
+}
+
+/** Scores the texts that have no AI score yet, and keeps the scores in the run. */
+async function addAiScores(run: Run): Promise<void> {
+  const stages = run.results
+    .flatMap((r) => Object.values(r.stages))
+    .filter((s) => s.aiScore === undefined);
+  const scores = await detectAll(stages.map((s) => s.body));
+  stages.forEach((stage, i) => (stage.aiScore = Math.round(scores[i]!)));
+}
+
+/** How many texts of each stage the detector takes for AI, or "" when it hasn't run. */
+function aiScores({ results }: Run): string {
+  const parts = (["claude", "raw", "final"] as const).flatMap((name) => {
+    const scores = results.flatMap((r) => r.stages[name]?.aiScore ?? []);
+    if (scores.length === 0) return [];
+    const flagged = scores.filter((score) => score > AI_THRESHOLD).length;
+    return [`${name} ${flagged} of ${scores.length} (average ${mean(scores)})`];
+  });
+  return parts.length ? `\nTaken for AI by the detector: ${parts.join(", ")}.` : "";
+}
+
 /** Average scores per stage, with the number of serious problems and the length. */
 function summary({ results }: Run): string {
   const rows = (["claude", "raw", "final"] as const).flatMap((name) => {
@@ -155,10 +229,11 @@ function summary({ results }: Run): string {
     const serious = judged.flatMap((j) => j.problems.filter((p) => p.serious)).length;
     return `| ${name} | ${SCORES.map((s) => mean(judged.map((j) => j[s]))).join(" | ")} | ${serious} | ${mean(stages.map((s) => countWords(s.body)))} |`;
   });
-  const humanized = results.flatMap(({ raw, stages: { claude, final } }) =>
+  const humanized = results.filter((r) => r.stages.raw);
+  const reviewed = humanized.flatMap(({ raw, stages: { claude, final } }) =>
     final ? [{ claude: claude.body, raw, final: final.body }] : [],
   );
-  const wording = (name: "raw" | "final") => mean(humanized.map((t) => copied(t[name], t.claude)));
+  const before = mean(humanized.map((r) => copied(r.raw, r.stages.claude.body)));
   const table = [
     `| text | ${SCORES.join(" | ")} | serious problems | words |`,
     `|---|${"---|".repeat(SCORES.length + 2)}`,
@@ -168,8 +243,12 @@ function summary({ results }: Run): string {
   return [
     ...table,
     "",
-    `Wording shared with Claude's draft: ${wording("raw")}% before the review, ${wording("final")}% after.`,
-    `Sentences left as Undetectable wrote them: ${mean(humanized.map((t) => untouched(t.raw, t.final)))}%.`,
+    `Wording shared with Claude's draft: ${before}% before the review${reviewed.length ? `, ${mean(reviewed.map((t) => copied(t.final, t.claude)))}% after` : ""}.`,
+    ...(reviewed.length
+      ? [
+          `Sentences left as Undetectable wrote them: ${mean(reviewed.map((t) => untouched(t.raw, t.final)))}%.`,
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -218,8 +297,13 @@ export async function main(argv: string[]) {
       local: { type: "boolean", default: false },
       only: { type: "string" },
       reuse: { type: "string" },
+      drafts: { type: "string" },
+      strength: { type: "string", default: DEFAULT_HUMANIZE.strength },
+      humanizer: { type: "string", default: DEFAULT_HUMANIZE.model },
+      "no-review": { type: "boolean", default: false },
       "drafts-only": { type: "boolean", default: false },
       times: { type: "string", default: "1" },
+      detect: { type: "boolean", default: false },
       "no-judge": { type: "boolean", default: false },
       versus: { type: "string" },
       show: { type: "boolean", default: false },
@@ -232,6 +316,11 @@ export async function main(argv: string[]) {
     return;
   }
   const load = (name: string) => JSON.parse(readFileSync(`${OUT_DIR}/${name}.json`, "utf8")) as Run;
+  const save = (run: Run) => {
+    mkdirSync(OUT_DIR, { recursive: true });
+    writeFileSync(`${OUT_DIR}/${run.label}.json`, JSON.stringify(run, null, 2));
+    writeFileSync(`${OUT_DIR}/${run.label}.md`, report(run));
+  };
   const only = values.only?.split(",");
   const times = Math.max(1, Number.parseInt(values.times, 10) || 1);
   const cases = [...CASES, ...(values.local ? localCases() : [])]
@@ -239,18 +328,49 @@ export async function main(argv: string[]) {
     .flatMap((c) =>
       Array.from({ length: times }, (_, i) => (i === 0 ? c : { ...c, id: `${c.id}-${i + 1}` })),
     );
-  const options = { score: !values["no-judge"], draftsOnly: values["drafts-only"] };
+  const humanizer = HumanizeSettingsSchema.parse({
+    ...DEFAULT_HUMANIZE,
+    strength: values.strength,
+    model: values.humanizer,
+  });
+  const options = {
+    score: !values["no-judge"],
+    draftsOnly: values["drafts-only"],
+    review: !values["no-review"],
+    humanizer,
+  };
   const versus = async (run: Run) => {
     if (values.versus) console.log(`\n${await comparisonWith(run, load(values.versus), cases)}`);
   };
   if (values.show) {
-    const run = load(label);
-    console.log(summary(run));
+    const saved = load(label);
+    const run = { ...saved, results: saved.results.filter((r) => !only || only.includes(r.id)) };
+    if (values.detect) {
+      await addAiScores(run);
+      // `run` shares its texts with `saved`, so the scores of a selection are kept too.
+      save(saved);
+    }
+    console.log(`${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}`);
     return versus(run);
   }
-  const earlier = values.reuse ? load(values.reuse).results : [];
+  const earlier: CaseResult[] = values.reuse
+    ? load(values.reuse).results
+    : values.drafts
+      ? // Without the humanized text, runCase writes a new one.
+        load(values.drafts).results.map(({ stages: { claude }, ...r }) => ({
+          ...r,
+          raw: "",
+          stages: { claude },
+        }))
+      : [];
 
-  const run: Run = { label, date: new Date().toISOString().slice(0, 10), results: [] };
+  const { strength, model } = humanizer;
+  const run: Run = {
+    label,
+    date: new Date().toISOString().slice(0, 10),
+    humanizer: { strength, model },
+    results: [],
+  };
   const queue = [...cases];
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
@@ -268,9 +388,14 @@ export async function main(argv: string[]) {
     }),
   );
   run.results.sort((a, b) => a.id.localeCompare(b.id));
-  mkdirSync(OUT_DIR, { recursive: true });
-  writeFileSync(`${OUT_DIR}/${label}.json`, JSON.stringify(run, null, 2));
-  writeFileSync(`${OUT_DIR}/${label}.md`, report(run));
-  console.log(`\n${summary(run)}\n\nTexts: ${OUT_DIR}/${label}.md`);
+  save(run);
+  if (values.detect) {
+    // Saved first: a detector that fails must not lose texts that cost credits.
+    await addAiScores(run);
+    save(run);
+  }
+  console.log(
+    `\n${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}\n\nTexts: ${OUT_DIR}/${label}.md`,
+  );
   await versus(run);
 }

@@ -68,10 +68,10 @@ Open **Generator** (the home page).
    - **Email**: a subject line, "Hi …," then the body, the portfolio line and "Thank you," with your name.
 4. **Claude model**: **Opus 5.5** (the default) writes best; **Sonnet 5.5** and **Haiku 5.5** are faster and cheaper.
 5. **Humanize with Undetectable AI** (optional): rewrites the body so it reads less like AI text. Pick a mode:
-   - **Basic**: a light rewrite.
+   - **Basic** (the default): a light rewrite that stays closest to the draft. In our [tests](docs/quality.md) it garbled the fewest sentences.
    - **Stealth**: passes most AI detectors.
    - **Undetectable**: the strongest rewrite, a little slower.
-6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. If a text can't be saved, the Claude draft stays and a note says why.
+6. Click **Generate**. Claude writes the draft in about 15 seconds; humanizing then usually takes under a minute, and you can read the Claude version while you wait. Before the humanized text is shown, Claude reviews every sentence against its own draft, your resume and the job description, and rewrites only the ones that make no sense, get a fact wrong or lost something important. Rewritten sentences can read more like AI text to a detector again. If a text can't be saved, the Claude draft stays and a note says why.
 
 The body is always short: 3 warm, friendly sentences (60 words at most). Claude first works out what the job mainly needs and which part of your resume proves you can do it, then opens with that and says something specific to this job. If the job description tells applicants what to write, such as words to start with or a subject format, Claude follows it. An email's subject is the job title, then your strongest point. Claude uses only facts from your resume, so the more concrete details it has (results, projects, tools), the better the draft. The output type, model and humanizer choices are remembered for next time.
 

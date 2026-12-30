@@ -151,7 +151,7 @@ test("remembers output type, model and humanizer settings (FR-14)", async ({ pag
   await page.getByRole("radio", { name: "Email" }).click();
   await page.getByLabel("Claude model").selectOption({ label: "Sonnet 5.5" });
   await page.getByRole("switch", { name: "Humanize with Undetectable AI" }).click();
-  await page.getByRole("radio", { name: /^Basic/ }).click();
+  await page.getByRole("radio", { name: /^Stealth/ }).click();
 
   await page.reload();
   await expect(badge(page)).toBeVisible();
@@ -159,7 +159,7 @@ test("remembers output type, model and humanizer settings (FR-14)", async ({ pag
   await expect(page.getByRole("radio", { name: "Email" })).toBeChecked();
   await expect(page.getByLabel("Claude model")).toHaveValue("claude-sonnet-5-5");
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
 });
 
 test("keeps a saved humanizer mode but resets older readability and strength", async ({ page }) => {
@@ -168,21 +168,26 @@ test("keeps a saved humanizer mode but resets older readability and strength", a
     window.localStorage.setItem(
       "cover-letter-ai:generator",
       JSON.stringify({
-        humanize: { enabled: true, readability: "Journalist", strength: "Quality", model: "v2" },
+        humanize: {
+          enabled: true,
+          readability: "Journalist",
+          strength: "More Human",
+          model: "v11",
+        },
       }),
     ),
   );
   await openGenerator(page);
   await expect(page.getByRole("switch", { name: "Humanize with Undetectable AI" })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /^Basic/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Stealth/ })).toBeChecked();
   await page.getByLabel("Job description").fill(JOB);
   const request = page.waitForRequest("**/api/generate");
   await generateButton(page).click();
   expect((await request).postDataJSON().humanize).toEqual({
     enabled: true,
     readability: "University",
-    strength: "Balanced",
-    model: "v2",
+    strength: "Quality",
+    model: "v11",
   });
 });
 
