@@ -11,6 +11,7 @@ export type ClaudeErrorCode =
   | "bad_request"
   | "refusal"
   | "max_tokens"
+  | "schema_failed"
   | "invalid_output";
 
 /** HTTP status the API routes answer with. 503 (not 429) for Claude's rate limit, so the
@@ -25,6 +26,7 @@ const STATUS: Record<ClaudeErrorCode, number> = {
   bad_request: 502,
   refusal: 422,
   max_tokens: 502,
+  schema_failed: 502,
   invalid_output: 502,
 };
 

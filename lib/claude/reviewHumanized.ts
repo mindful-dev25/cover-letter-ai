@@ -5,7 +5,7 @@ import { countWords } from "@/lib/text/limits";
 import { splitSentences } from "@/lib/text/sentences";
 import { lostPlaceholders } from "@/lib/undetectable/answers";
 import { containsUrl, MAX_SUBJECT_CHARS, startsWithWords } from "./output";
-import { CLAUDE_SETTINGS, requestChecked } from "./structured";
+import { CLAUDE_SETTINGS, requestChecked, type Effort } from "./structured";
 
 /**
  * Reviews humanized texts and rewrites the sentences that went wrong (FR-59). Undetectable AI
@@ -42,6 +42,8 @@ export type ReviewInput = {
    * doesn't.
    */
   trustOriginal: boolean;
+  /** How much Claude thinks, when other than usual; used to compare settings. */
+  effort?: Effort;
   totalBudgetMs?: number;
 };
 
@@ -319,6 +321,7 @@ export async function reviewHumanized(input: ReviewInput, now = Date.now): Promi
   const output = await requestChecked(
     {
       model: input.model,
+      effort: input.effort,
       system: buildReviewSystemPrompt(),
       jsonSchema: REVIEW_OUTPUT_JSON_SCHEMA,
       schema: ReviewSchema,

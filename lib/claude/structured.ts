@@ -16,8 +16,12 @@ export const CLAUDE_SETTINGS = {
   minRetryBudgetMs: 15_000,
 } as const;
 
-/** Opus 5.5 and Sonnet 5.5 have a server-side refusal fallback; Haiku 5.5 has none (CL-6). */
-const FALLBACK_MODELS: ReadonlySet<string> = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+/** Opus and Sonnet have a server-side refusal fallback; Haiku 5.5 has none (CL-6). */
+const FALLBACK_MODELS: ReadonlySet<string> = new Set([
+  "claude-opus-5-5",
+  "claude-opus-5-6",
+  "claude-sonnet-5-5",
+]);
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
 /** A Claude request with structured output (CL-4), checked by the app after it arrives. */
@@ -28,6 +32,7 @@ export type CheckedRequest<T> = {
   jsonSchema: Record<string, unknown>;
   /** Reads the parsed JSON. */
   schema: z.ZodType<T>;
+  /** At low effort; more effort gets twice as much. */
   maxTokens?: number;
   /** How much Claude thinks, when other than usual. */
   effort?: Effort;
@@ -55,14 +60,17 @@ async function requestJson<T>(
   timeoutMs: number,
 ): Promise<T> {
   const client = getClaudeClient();
+  const effort = input.effort ?? CLAUDE_SETTINGS.effort;
+  const maxTokens = input.maxTokens ?? CLAUDE_SETTINGS.maxTokens;
   const response = await client.beta.messages.create(
     {
       model: input.model,
-      max_tokens: input.maxTokens ?? CLAUDE_SETTINGS.maxTokens,
+      // Thinking counts toward the limit, so more effort needs more room.
+      max_tokens: effort === "low" ? maxTokens : 2 * maxTokens,
       system: input.system,
       messages: [{ role: "user", content: input.buildMessage(problems) }],
       output_config: {
-        effort: input.effort ?? CLAUDE_SETTINGS.effort,
+        effort,
         format: { type: "json_schema", schema: input.jsonSchema },
       },
       ...(FALLBACK_MODELS.has(input.model)
@@ -81,6 +89,11 @@ async function requestJson<T>(
   }
   if (response.stop_reason === "max_tokens") {
     throw new ClaudeError("max_tokens", "Claude's answer was cut off. Try again.");
+  }
+  // Opus 5.6 stops like this when its answer doesn't fit the schema. The SDK's types don't have
+  // it yet. What it sent is not to be used.
+  if ((response.stop_reason as string) === "schema_enforcement_failed") {
+    throw new ClaudeError("schema_failed", "Claude's answer had the wrong format. Try again.");
   }
 
   const text = response.content
@@ -106,7 +119,15 @@ async function requestJson<T>(
 export async function requestChecked<T>(input: CheckedRequest<T>, now = Date.now): Promise<T> {
   const deadline = now() + (input.totalBudgetMs ?? CLAUDE_SETTINGS.totalBudgetMs);
   try {
-    const first = await requestJson(input, undefined, deadline - now());
+    const first = await requestJson(input, undefined, deadline - now()).catch((error) => {
+      // The same request can succeed the second time.
+      const again =
+        error instanceof ClaudeError &&
+        error.code === "schema_failed" &&
+        deadline - now() >= CLAUDE_SETTINGS.minRetryBudgetMs;
+      if (again) return requestJson(input, undefined, deadline - now());
+      throw error;
+    });
     let problems = input.findProblems(first);
     const flaws = input.findFlaws?.(first) ?? [];
     const usable = problems.length === 0;

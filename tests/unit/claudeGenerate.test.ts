@@ -68,6 +68,28 @@ describe("generateLetter", () => {
     expect(create.mock.calls[0]![0]).not.toHaveProperty("betas");
   });
 
+  it("gives Claude more room to answer when it is asked to think more", async () => {
+    create.mockResolvedValue(reply(good));
+    await generateLetter(input);
+    await generateLetter({ ...input, effort: "medium" });
+    const [low, medium] = create.mock.calls.map(([params]) => params);
+    expect(low.output_config.effort).toBe("low");
+    expect(medium.output_config.effort).toBe("medium");
+    expect(medium.max_tokens).toBe(2 * low.max_tokens);
+  });
+
+  it("asks again when the answer didn't fit the schema, and never reads that answer (CL-6)", async () => {
+    // Even readable JSON must not be used after this stop reason.
+    const stopped = reply({ ...good, company: "Wrong" }, "schema_enforcement_failed");
+    create.mockResolvedValueOnce(stopped).mockResolvedValueOnce(reply(good));
+    expect((await generateLetter(input)).company).toBe("Acme");
+    expect(create.mock.calls[1]![0]).toEqual(create.mock.calls[0]![0]);
+
+    create.mockReset().mockResolvedValue(stopped);
+    await expect(generateLetter(input)).rejects.toMatchObject({ code: "schema_failed" });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
   it("retries once with the problems listed when the format is wrong", async () => {
     create
       .mockResolvedValueOnce(reply({ ...good, body: "Hi Jane, one sentence only." }))

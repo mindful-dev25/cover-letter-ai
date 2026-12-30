@@ -8,7 +8,7 @@ import {
   type LetterSources,
 } from "./output";
 import { buildGenerateMessage, buildSystemPrompt } from "./prompts";
-import { requestChecked } from "./structured";
+import { requestChecked, type Effort } from "./structured";
 
 export { CLAUDE_SETTINGS, FALLBACK_BETA } from "./structured";
 
@@ -19,6 +19,8 @@ export type GenerateInput = {
   jobDescription: string;
   /** Something the applicant wrote, to match their style (FR-63). */
   voiceSample?: string;
+  /** How much Claude thinks, when other than usual; used to compare settings. */
+  effort?: Effort;
 };
 
 export type GeneratedLetter = ReturnType<typeof normalizeOutput>;
@@ -27,6 +29,7 @@ export type GeneratedLetter = ReturnType<typeof normalizeOutput>;
 export type LetterRequest = {
   model: ClaudeModel;
   outputType: OutputType;
+  effort?: Effort;
   sources: LetterSources;
   /** The user message; `problems` lists what was wrong with a first attempt. */
   buildMessage: (problems?: string[]) => string;
@@ -40,6 +43,7 @@ export async function writeLetter(input: LetterRequest, now = Date.now): Promise
   const output = await requestChecked(
     {
       model: input.model,
+      effort: input.effort,
       system: buildSystemPrompt(input.outputType),
       jsonSchema: LETTER_OUTPUT_JSON_SCHEMA,
       schema: ClaudeLetterSchema,
@@ -59,6 +63,7 @@ export function generateLetter(input: GenerateInput, now = Date.now): Promise<Ge
     {
       model: input.model,
       outputType: input.outputType,
+      effort: input.effort,
       sources: { resumeText: input.resumeText, jobDescription: input.jobDescription },
       buildMessage: (problems) => buildGenerateMessage({ ...input, problems }),
     },

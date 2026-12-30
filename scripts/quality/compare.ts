@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestChecked } from "@/lib/claude/structured";
+import type { ClaudeModel } from "@/lib/schemas/draft";
 import type { QualityCase } from "./cases";
 
 /** What two applications are compared on. */
@@ -47,10 +48,11 @@ export async function compare(
   c: QualityCase,
   before: Letter,
   next: Letter,
+  judgeModel: ClaudeModel = "claude-opus-5-5",
 ): Promise<{ result: Record<Question, number>; why: string }> {
   const ask = (first: Letter, second: Letter) =>
     requestChecked({
-      model: "claude-opus-5-5",
+      model: judgeModel,
       effort: "medium",
       maxTokens: 8000,
       totalBudgetMs: 120_000,

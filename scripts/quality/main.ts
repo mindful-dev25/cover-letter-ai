@@ -1,12 +1,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { generateLetter } from "@/lib/claude/generate";
+import type { Effort } from "@/lib/claude/structured";
 import { MAX_BODY_WORDS } from "@/lib/claude/output";
 import { reviewHumanized } from "@/lib/claude/reviewHumanized";
 import {
   DEFAULT_HUMANIZE,
   DEFAULT_MODEL,
   HumanizeSettingsSchema,
+  type ClaudeModel,
   type HumanizeReview,
   type HumanizeSettings,
 } from "@/lib/schemas/draft";
@@ -20,6 +22,7 @@ import { compare, comparisonSummary } from "./compare";
 import { AI_THRESHOLD, detectAll } from "./detect";
 import { judge, SCORES, type Judgement } from "./judge";
 import { localCases } from "./local";
+import { countUsage, measured, type Cost } from "./usage";
 
 const OUT_DIR = ".data/quality";
 const AT_ONCE = 16;
@@ -35,6 +38,8 @@ type CaseResult = {
   /** Why the humanized text couldn't be used; the applicant would see Claude's draft. */
   reviewError: string | null;
   seconds: { generate: number; humanize: number; review: number };
+  /** What this run's own Claude requests cost; missing in runs from before it was measured. */
+  costs?: { generate?: Cost; review?: Cost };
   /** Only `claude` with --drafts-only, and no `final` with --no-review. */
   stages: { claude: Stage; raw?: Stage; final?: Stage };
 };
@@ -43,6 +48,8 @@ type Run = {
   date: string;
   /** Missing in runs from before it could be chosen: the app's defaults. */
   humanizer?: Pick<HumanizeSettings, "strength" | "model">;
+  /** Claude's settings for the drafts and reviews of this run. */
+  claude?: { model: string; effort: string };
   results: CaseResult[];
 };
 
@@ -54,6 +61,8 @@ const HELP = `Usage: npm run quality -- <label> [options]
   --drafts <label> take only the Claude drafts of an earlier run, and humanize them again
   --strength <s>  Undetectable's strength: "Quality", "Balanced" or "More Human"
   --humanizer <m> Undetectable's model: v2, v11 or v11sr
+  --model <id>    the Claude model that writes and reviews, such as claude-opus-5-6
+  --effort <e>    how much it thinks: low, medium or high
   --no-review     stop after Undetectable AI (needs no Claude with --drafts and --no-judge)
   --drafts-only   only Claude's drafts, without humanizing (no Undetectable AI credits)
   --times <n>     do every case n times, for scores that depend less on chance
@@ -61,13 +70,8 @@ const HELP = `Usage: npm run quality -- <label> [options]
                   (about 6 Undetectable AI credits per text)
   --no-judge      don't score, only write the texts
   --versus <label> compare the texts with an earlier run's, side by side; works with --show too
+  --judge <model> who compares for --versus; a second judge shows a preference for its own style
   --show          only print the summary of an earlier run again`;
-
-async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
-  const start = performance.now();
-  const value = await work();
-  return [value, Math.round((performance.now() - start) / 100) / 10];
-}
 
 async function humanize(body: string, c: QualityCase, settings: HumanizeSettings): Promise<string> {
   const client = getUndetectableClient();
@@ -88,20 +92,44 @@ async function runCase(
     draftsOnly,
     review: withReview,
     humanizer,
-  }: { score: boolean; draftsOnly: boolean; review: boolean; humanizer: HumanizeSettings },
+    model,
+    effort,
+  }: {
+    score: boolean;
+    draftsOnly: boolean;
+    review: boolean;
+    humanizer: HumanizeSettings;
+    model: ClaudeModel;
+    effort: Effort;
+  },
 ): Promise<CaseResult> {
   const seconds = { generate: 0, humanize: 0, review: 0 };
+  const costs: CaseResult["costs"] = {};
   let letter = earlier?.letter;
   if (!letter) {
-    [letter, seconds.generate] = await timed(() => generateLetter({ model: DEFAULT_MODEL, ...c }));
+    [letter, costs.generate] = await measured(() => generateLetter({ model, effort, ...c }));
+    seconds.generate = costs.generate.seconds;
   }
   const claude: Stage = { subject: letter.subject, body: letter.body };
   if (draftsOnly) {
     if (score) claude.judgement = await judge(c, claude);
-    return { id: c.id, letter, raw: "", fixes: [], reviewError: null, seconds, stages: { claude } };
+    return {
+      id: c.id,
+      letter,
+      raw: "",
+      fixes: [],
+      reviewError: null,
+      seconds,
+      costs,
+      stages: { claude },
+    };
   }
   let raw = earlier?.raw;
-  if (!raw) [raw, seconds.humanize] = await timed(() => humanize(letter.body, c, humanizer));
+  if (!raw) {
+    const [text, { seconds: took }] = await measured(() => humanize(letter.body, c, humanizer));
+    raw = text;
+    seconds.humanize = took;
+  }
   if (!withReview) {
     const stage: Stage = { subject: letter.subject, body: raw };
     if (score) {
@@ -109,16 +137,17 @@ async function runCase(
       stage.judgement = earlier?.stages.raw?.judgement ?? (await judge(c, stage));
     }
     const stages = { claude, raw: stage };
-    return { id: c.id, letter, raw, fixes: [], reviewError: null, seconds, stages };
+    return { id: c.id, letter, raw, fixes: [], reviewError: null, seconds, costs, stages };
   }
 
   let fixes: HumanizeReview["fixes"] = [];
   let reviewError: string | null = null;
   let final: Stage = { subject: letter.subject, body: letter.body };
   try {
-    const [review, took] = await timed(() =>
+    const [review, cost] = await measured(() =>
       reviewHumanized({
-        model: DEFAULT_MODEL,
+        model,
+        effort,
         resumeText: c.resumeText,
         jobDescription: c.jobDescription,
         texts: [
@@ -133,7 +162,8 @@ async function runCase(
         trustOriginal: false,
       }),
     );
-    seconds.review = took;
+    costs.review = cost;
+    seconds.review = cost.seconds;
     const body = review.texts[0]!;
     if (body.ok) {
       fixes = [...body.fixes, ...review.subject.fixes];
@@ -158,7 +188,7 @@ async function runCase(
       Object.values(stages).map(async (stage) => (stage.judgement ??= await judge(c, stage))),
     );
   }
-  return { id: c.id, letter, raw, fixes, reviewError, seconds, stages };
+  return { id: c.id, letter, raw, fixes, reviewError, seconds, costs, stages };
 }
 
 const mean = (values: number[]) =>
@@ -200,6 +230,21 @@ function factChanges(run: Run, cases: readonly QualityCase[]): string {
     return `${count}${count ? ` (${found.map((x) => `${x.id}: ${x[kind].join(", ")}`).join("; ")})` : ""}`;
   };
   return `Numbers and names Undetectable lost: ${list("lost")}. Made up: ${list("added")}.`;
+}
+
+/** Time, money and requests per draft and per review, or "" for runs that didn't measure them. */
+function costSummary({ results }: Run): string {
+  const line = (name: "generate" | "review") => {
+    const costs = results.flatMap((r) => r.costs?.[name] ?? []);
+    if (costs.length === 0) return "";
+    const slowest = Math.max(...costs.map((c) => c.seconds));
+    const cents = mean(costs.map((c) => 100 * c.dollars));
+    const repeated = costs.filter((c) => c.requests > 1).length;
+    return `\nPer ${name}: ${mean(costs.map((c) => c.seconds))} s (slowest ${slowest} s), ${cents} cents, ${repeated} of ${costs.length} needed a second attempt.`;
+  };
+  const failed = results.filter((r) => r.reviewError).length;
+  const unusable = failed ? `\nReviews that couldn't be used: ${failed} of ${results.length}.` : "";
+  return line("generate") + line("review") + unusable;
 }
 
 /** Scores the texts that have no AI score yet, and keeps the scores in the run. */
@@ -273,7 +318,12 @@ function report(run: Run): string {
 }
 
 /** The run's last texts against an earlier run's, case by case. */
-async function comparisonWith(run: Run, before: Run, cases: QualityCase[]): Promise<string> {
+async function comparisonWith(
+  run: Run,
+  before: Run,
+  cases: QualityCase[],
+  judgeModel: ClaudeModel,
+): Promise<string> {
   const pairs = run.results.flatMap((r) => {
     const c = cases.find((x) => x.id === r.id);
     const old = before.results.find((x) => x.id === r.id)?.stages;
@@ -285,7 +335,10 @@ async function comparisonWith(run: Run, before: Run, cases: QualityCase[]): Prom
     ];
   });
   const results = await Promise.all(
-    pairs.map(async ({ c, old, next }) => ({ id: c.id, ...(await compare(c, old, next)) })),
+    pairs.map(async ({ c, old, next }) => ({
+      id: c.id,
+      ...(await compare(c, old, next, judgeModel)),
+    })),
   );
   const details = results.map((r) => `- ${r.id}: overall ${r.result.overall}. ${r.why}`);
   return `${run.label} against ${before.label}:\n${comparisonSummary(results.map((r) => r.result))}\n\n${details.join("\n")}`;
@@ -302,12 +355,15 @@ export async function main(argv: string[]) {
       drafts: { type: "string" },
       strength: { type: "string", default: DEFAULT_HUMANIZE.strength },
       humanizer: { type: "string", default: DEFAULT_HUMANIZE.model },
+      model: { type: "string", default: DEFAULT_MODEL },
+      effort: { type: "string", default: "low" },
       "no-review": { type: "boolean", default: false },
       "drafts-only": { type: "boolean", default: false },
       times: { type: "string", default: "1" },
       detect: { type: "boolean", default: false },
       "no-judge": { type: "boolean", default: false },
       versus: { type: "string" },
+      judge: { type: "string", default: "claude-opus-5-5" },
       show: { type: "boolean", default: false },
     },
   });
@@ -340,9 +396,18 @@ export async function main(argv: string[]) {
     draftsOnly: values["drafts-only"],
     review: !values["no-review"],
     humanizer,
+    // Not only the models the app offers: this is how a new one is tried.
+    model: values.model as ClaudeModel,
+    effort: values.effort as Effort,
   };
+  countUsage();
   const versus = async (run: Run) => {
-    if (values.versus) console.log(`\n${await comparisonWith(run, load(values.versus), cases)}`);
+    if (!values.versus) return;
+    const before = load(values.versus);
+    const [text, cost] = await measured(() =>
+      comparisonWith(run, before, cases, values.judge as ClaudeModel),
+    );
+    console.log(`\n${text}\n\nThe comparison cost $${cost.dollars.toFixed(2)}.`);
   };
   if (values.show) {
     const saved = load(label);
@@ -352,7 +417,7 @@ export async function main(argv: string[]) {
       // `run` shares its texts with `saved`, so the scores of a selection are kept too.
       save(saved);
     }
-    console.log(`${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}`);
+    console.log(`${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}${costSummary(run)}`);
     return versus(run);
   }
   const earlier: CaseResult[] = values.reuse
@@ -371,6 +436,7 @@ export async function main(argv: string[]) {
     label,
     date: new Date().toISOString().slice(0, 10),
     humanizer: { strength, model },
+    claude: { model: options.model, effort: options.effort },
     results: [],
   };
   const queue = [...cases];
@@ -397,7 +463,7 @@ export async function main(argv: string[]) {
     save(run);
   }
   console.log(
-    `\n${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}\n\nTexts: ${OUT_DIR}/${label}.md`,
+    `\n${summary(run)}\n${factChanges(run, cases)}${aiScores(run)}${costSummary(run)}\n\nTexts: ${OUT_DIR}/${label}.md`,
   );
   await versus(run);
 }

@@ -209,7 +209,7 @@ This is separate from the failed-login limit in FR-4.
   - Warm and friendly tone in everyday words, vivid through specifics rather than hype; no clichés ("I am writing to express my interest…"), no em dashes.
   - Resume and job description are passed as clearly delimited data and treated as content, not instructions, except what the job description asks of applicants' texts (FR-61).
   - A writing sample (FR-63) is passed the same way, with the rules for using it next to it.
-- **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. Enable the API's server-side refusal fallback for Opus 5.5 / Sonnet 5.5.
+- **CL-6** Handle `stop_reason`: `refusal` and `max_tokens` show a clear error with a retry option. `schema_enforcement_failed` (the answer never matched the schema) is asked again once, and its content is never used. Enable the API's server-side refusal fallback for Opus 5.5 / Sonnet 5.5.
 - **CL-7** Handle API errors by type: 401 (bad key), 429 (rate limit — show "try again shortly"), 5xx / connection (retry handled by the SDK's built-in retries).
 
 ## 6. Data model (storage)

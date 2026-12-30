@@ -7,7 +7,8 @@ It calls the real APIs with the keys in `.env`, so it costs a little: about 60 U
 - **Jobs:** six made-up ones in `scripts/quality/cases.ts`, each with something that has gone wrong before. `--local` adds the jobs of drafts saved in `.data/` on your computer.
 - **Scores:** Claude reads each text as a hiring manager and gives 1 to 5 for clarity (makes sense on first reading), accuracy (true to the resume and job), fit (speaks to this job and follows its instructions) and natural (reads like a person wrote it). It also lists problems; serious ones could cost the interview.
 - **Wording:** how much of Claude's wording is in the text before and after the review, and how many of Undetectable's sentences it left alone. A review that puts Claude's own sentences back would score well, but undo the humanizing.
-- **Side by side:** `--versus <label>` shows Claude the texts of two runs in pairs, without saying which is which and in both orders, and counts how often the new one is better. Use it for changes the scores are too coarse to show.
+- **Side by side:** `--versus <label>` shows Claude the texts of two runs in pairs, without saying which is which and in both orders, and counts how often the new one is better. Use it for changes the scores are too coarse to show. Compare a setting with a second run of itself too: 16 drafts can win or lose by 4 to 8 through luck alone.
+- **Claude's settings:** `--model` and `--effort` choose what writes and reviews. `--judge` chooses who compares for `--versus`. Time and cost per draft and review are in the summary.
 - **Drafts only:** `--drafts-only --times 2` writes every draft twice and doesn't humanize, for changes to the first prompt.
 - **Humanizer settings:** `--drafts <label>` takes only the Claude drafts of an earlier run and humanizes them again, with `--strength` and `--humanizer` to choose the setting. Adding `--no-review --no-judge` needs no Claude at all: it writes Undetectable's texts and counts the numbers and technical names it lost or made up.
 - **AI detector:** `--detect` runs Undetectable's own detector on every text, for about 6 credits each. It is meant for 200 words or more and a body has about 60, so look at how many texts it flags, not at one score.
@@ -66,6 +67,7 @@ The scores are close to the noise, so the new and the old drafts were also compa
 | Sounds more like a capable person wrote it             | 9          | 4          | 3    |
 | Which applicant would you rather call                  | 13         | 1          | 2    |
 
+- A second batch of 16 new drafts, written for step 6, was preferred 12 times and the old ones 2 times (14 to 2 with Opus 5.6 as the judge), so luck does not explain it.
 - The new drafts use evidence the job asks for (a required licence, the email a job asked about) and end on something the applicant would do, instead of a comparison such as "a close cousin of that".
 - Every required opening and subject format was followed.
 - Still weak: 14 of 16 drafts end with "I'd enjoy", 9 of 48 sentences are longer than the 25 words asked for, and the serious problems left are mostly missing evidence, which three sentences can't always hold.
@@ -95,7 +97,7 @@ The detector also showed something the scores don't: Claude's corrections bring 
 | Final, with the review    | 4 of 6       | 55               |
 
 - The review and the old check don't differ clearly here. With two or three sentences of a three-sentence body rewritten, much of the text is Claude's again.
-- Claude's effort (medium or low) and model (Opus 5.6) haven't been tested, so they are unchanged.
+- Claude's effort and model are step 6.
 
 ### 5. Everything together, 2026-12-30
 
@@ -119,10 +121,44 @@ Then the whole app as it is now, with new drafts, against step 2. All eight jobs
 | Final              | 3.88    | 4.38     | 3.25 | 3.88    | 5                | 63    | 6 of 8         |
 | Final in step 2    | 4.13    | 4.13     | 2.75 | 3.38    | 7                | 61    | not run on all |
 
-- Side by side, the new final text was preferred 6 times and the old one 2 times. It fits the job better and reads more naturally; clarity is no better.
+- Side by side, the new final text was preferred 6 times and the old one 2 times. It fits the job better and reads more naturally; clarity is no better. With eight jobs this is a good sign, not proof: in step 6 the same setting differed from itself by 4 to 8.
 - Humanizing still costs a little quality: the final text is close to Claude's draft, not better.
 - **The final text is mostly taken for AI again** (on the six made-up jobs 4 of 6, as in step 2). Undetectable's text passes, the reviewed one doesn't.
 - 10 of the 17 corrected sentences were rewritten only because the text was over 60 words: Undetectable makes a text about 18% longer, and Claude's draft already uses the whole limit. Allowing humanized texts a few words more, or cutting in the draft instead, would leave more of its sentences alone. Not tried yet.
 - Times: 6 s for the draft, 7 s for humanizing and 6 s for the review on average.
 
 The same drafts scored twice differed by up to 0.33, so read smaller differences as equal.
+
+### 6. Claude's effort and model, 2026-12-30
+
+**Result: nothing changes.** Opus 5.5 with low effort stays the default.
+
+Drafts: 16 per setting, compared side by side with two batches of the current setting. Each cell is how often the applicant was preferred (this setting, then the current one; the rest were equal), judged by Opus 5.5 and by Opus 5.6.
+
+| Setting                          | Against batch 1  | Against batch 2 | Seconds, average (slowest) | Cost per draft |
+| -------------------------------- | ---------------- | --------------- | -------------------------- | -------------- |
+| Opus 5.5, low (current), batch 2 | 4 to 8, 3 to 9   |                 | 7 (12)                     | 2.9 cents      |
+| Opus 5.5, medium                 | 3 to 8, 6 to 8   | 6 to 8, 6 to 9  | 15 (24)                    | 5.0 cents      |
+| Opus 5.6, low                    | 2 to 13, 2 to 11 | 6 to 9, 5 to 9  | 5 (8)                      | 2.7 cents      |
+| Opus 5.6, medium                 | 2 to 11, 3 to 12 | 5 to 8, 6 to 8  | 6 (20)                     | 3.1 cents      |
+
+- The current setting lost to its own first batch, so batch 1 was a lucky one, and only clear and repeated differences count.
+- Medium effort is no better and takes twice as long, over the 15 seconds a draft should take. It does keep every sentence within 25 words.
+- Opus 5.6 was preferred less often in all eight comparisons, by both judges. Its drafts are shorter (55 words) and leave out evidence, such as the nurses an applicant trained. It was usually judged to sound more like a person, so it is worth another try if the prompt changes.
+
+Reviews: the eight humanized texts of step 5's full run, reviewed again. "Easier to follow" and "preferred" compare the final text with that run's.
+
+| Setting                 | Easier to follow | Preferred | Claude's wording in the final text | Taken for AI | Seconds, average (slowest) | Cost      |
+| ----------------------- | ---------------- | --------- | ---------------------------------- | ------------ | -------------------------- | --------- |
+| Opus 5.5, low (current) | 1 to 0           | 1 to 0    | 34%                                | 6 of 8       | 8 (16)                     | 3.4 cents |
+| Opus 5.5, medium        | 5 to 1           | 1 to 1    | 29%                                | 6 of 8       | 13 (24)                    | 4.4 cents |
+| Opus 5.6, low           | 3 to 2           | 2 to 3    | 22%                                | 6 of 8       | 13 (21)                    | 4.2 cents |
+| Opus 5.6, medium        | 4 to 1           | 2 to 1    | 21%                                | 6 of 8       | 13 (21)                    | 4.3 cents |
+
+The wording, time and cost of the Opus 5.5 rows are averages of four runs; everything else is one run.
+
+- One review with the current setting couldn't be used: the text still had 71 words after two attempts, so the applicant would have got Claude's draft. Four runs of each Opus 5.5 setting showed the difference: with low effort 9 of 32 reviews needed a second attempt and 1 couldn't be used; with medium effort none of 32.
+- The text itself is no better with medium effort. Three of those runs compared directly, 24 pairs: medium preferred 5 times, low 3 times, equal 16 times.
+- So medium buys reliability for about 6 seconds more on every review. Low stays, because a failed review is rare and safe. If reviews fail often in real use, medium effort for the review is the change to make.
+- No setting gets the final text past the detector, not even the ones that put back the least of Claude's wording.
+- Opus 5.6 would also need the account to keep data for 30 days.
